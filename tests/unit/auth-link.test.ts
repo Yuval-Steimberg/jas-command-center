@@ -10,7 +10,7 @@ describe('auth link fragment', () => {
   it('reads a refused link', () => {
     const f = parseAuthFragment('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired')
     expect(f).toEqual({ kind: 'error', code: 'otp_expired', description: 'Email link is invalid or has expired' })
-    expect(describeLinkError(f as Extract<typeof f, { kind: 'error' }>)).toMatch(/expired/)
+    expect(describeLinkError(f as Extract<typeof f, { kind: 'error' }>)).toMatch(/פג תוקף.*שכחתי סיסמה/)
   })
   it('ignores ordinary fragments', () => {
     expect(parseAuthFragment('')).toBeNull()

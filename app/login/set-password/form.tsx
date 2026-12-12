@@ -7,7 +7,7 @@ import { setPassword, type SetPasswordState } from './actions'
 
 function Submit() {
   const { pending } = useFormStatus()
-  return <button disabled={pending} className="h-11 w-full rounded-full bg-forest text-sm font-medium text-cream disabled:opacity-60">{pending ? 'Saving…' : 'Set password and sign in'}</button>
+  return <button disabled={pending} className="h-11 w-full rounded-full bg-forest text-sm font-medium text-cream disabled:opacity-60">{pending ? 'שומרים…' : 'שמירת הסיסמה וכניסה'}</button>
 }
 
 /** The invite link's tokens live in the URL fragment, which only the browser can read. */
@@ -29,9 +29,9 @@ export function SetPasswordForm({ tokenHash, otpType }: { tokenHash: string | nu
       <input type="hidden" name="refreshToken" value={tokens?.refresh ?? ''} />
       <input type="hidden" name="tokenHash" value={tokenHash ?? ''} />
       <input type="hidden" name="otpType" value={otpType} />
-      <label className="flex flex-col gap-1 text-sm">New password<input name="password" type="password" autoComplete="new-password" required minLength={10} className="h-11 rounded-md border border-line bg-surface px-3" /></label>
-      <label className="flex flex-col gap-1 text-sm">Repeat it<input name="confirm" type="password" autoComplete="new-password" required minLength={10} className="h-11 rounded-md border border-line bg-surface px-3" /></label>
-      {state.error ? <p role="alert" className="text-sm text-bad">{state.error}</p> : refused ? <p role="alert" className="text-sm text-bad">{refused}</p> : linkError ? <p className="text-xs text-muted">Open this page from the link in your invitation email.</p> : null}
+      <label className="flex flex-col gap-1 text-sm">סיסמה חדשה (לפחות 10 תווים)<input name="password" type="password" autoComplete="new-password" required minLength={10} className="h-11 rounded-md border border-line bg-surface px-3" /></label>
+      <label className="flex flex-col gap-1 text-sm">שוב, לאימות<input name="confirm" type="password" autoComplete="new-password" required minLength={10} className="h-11 rounded-md border border-line bg-surface px-3" /></label>
+      {state.error ? <p role="alert" className="text-sm text-bad">{state.error}</p> : refused ? <p role="alert" className="text-sm text-bad">{refused}</p> : linkError ? <p className="text-xs text-muted">את הדף הזה פותחים מהקישור שבמייל (הזמנה או איפוס סיסמה). אין קישור? בוחרים &quot;שכחתי סיסמה&quot; במסך הכניסה.</p> : null}
       <Submit />
     </form>
   )

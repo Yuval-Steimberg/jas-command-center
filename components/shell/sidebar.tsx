@@ -61,15 +61,16 @@ function Links({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => 
   )
 }
 
-function Brand() {
+/** The logo goes home: the team portal. */
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <div className="flex items-center gap-2.5 px-3">
+    <Link href="/portal" onClick={onNavigate} aria-label="Team portal (home) · פורטל הצוות" className="flex items-center gap-2.5 rounded-md px-3 py-1 hover:bg-cream/10 focus-visible:outline-cream">
       <span aria-hidden className="grid h-8 w-8 place-items-center rounded-md bg-cream text-[13px] font-black tracking-tight text-forest">JAS</span>
       <div className="leading-tight">
         <div className="text-sm font-semibold text-cream">Command Center</div>
         <div className="text-meta text-cream/55">Just A Second</div>
       </div>
-    </div>
+    </Link>
   )
 }
 
@@ -104,7 +105,7 @@ export function MobileNav({ groups }: { groups: NavGroup[] }) {
           <button type="button" aria-label="Close navigation" className="absolute inset-0 bg-forest/40" onClick={() => setOpen(false)} />
           <div className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-6 overflow-y-auto bg-forest px-2 py-4">
             <div className="flex items-center justify-between pe-2">
-              <Brand />
+              <Brand onNavigate={() => setOpen(false)} />
               <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation" className="grid h-10 w-10 place-items-center rounded-md text-cream hover:bg-cream/10 focus-visible:outline-cream">
                 <X aria-hidden className="h-5 w-5" />
               </button>

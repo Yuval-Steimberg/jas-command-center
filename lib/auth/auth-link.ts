@@ -30,8 +30,9 @@ export function authLinkTarget(pathname: string, hash: string): string | null {
 
 /** The person-facing sentence for a link Supabase refused (expired, used, mistyped). */
 export function describeLinkError(f: Extract<AuthFragment, { kind: 'error' }>): string {
-  if (f.code === 'otp_expired') return 'This link has expired or was already used. Ask the owner to send a new one from Settings → Staff.'
-  return `This link did not work${f.description ? ` (${f.description})` : ''}. Ask the owner to send a new one from Settings → Staff.`
+  const again = 'אפשר לבקש קישור חדש ב"שכחתי סיסמה" במסך הכניסה, או מהבעלים במסך הצוות.'
+  if (f.code === 'otp_expired') return `פג תוקף הקישור, או שכבר השתמשו בו. ${again}`
+  return `הקישור לא עבד${f.description ? ` (${f.description})` : ''}. ${again}`
 }
 
 /** token_hash link types /login/set-password accepts (Supabase verifyOtp types). */

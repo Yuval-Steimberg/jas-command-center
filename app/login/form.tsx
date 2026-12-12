@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useFormState, useFormStatus } from 'react-dom'
 import { signIn, type LoginState } from './actions'
 
@@ -33,6 +34,11 @@ export function LoginForm({ askEmail, next }: { askEmail: boolean; next?: string
         </p>
       ) : null}
       <Submit />
+      {askEmail ? (
+        <Link href="/login/forgot" className="inline-flex h-11 items-center justify-center rounded-full px-4 text-sm text-muted underline-offset-4 hover:text-ink hover:underline">
+          Forgot password? · שכחתי סיסמה
+        </Link>
+      ) : null}
     </form>
   )
 }

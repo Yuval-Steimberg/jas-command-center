@@ -97,9 +97,20 @@ export async function resendAccess(email: string, redirectTo: string): Promise<'
   const inv = await supabaseAdmin().auth.admin.inviteUserByEmail(email, { redirectTo })
   if (!inv.error) return 'invite'
   if (!/already (been )?registered|already exists/i.test(inv.error.message)) throw new Error(`invite: ${inv.error.message}`)
+  await sendPasswordReset(email, redirectTo)
+  return 'reset'
+}
+
+/**
+ * A password-reset email (Supabase "Reset Password" template) whose link lands
+ * on /login/set-password. IMPLICIT flow so the link carries its own tokens and
+ * works on whatever device opens it; the default PKCE flow would tie it to a
+ * code verifier stored where the request was made (a server, or the inviter).
+ * Used by Staff → "Send new link" and by the sign-in page's "forgot password".
+ */
+export async function sendPasswordReset(email: string, redirectTo: string): Promise<void> {
   const e = env()
   const anon = createClient(e.cc.supabaseUrl!, e.cc.supabaseAnonKey!, { auth: { flowType: 'implicit', persistSession: false, autoRefreshToken: false } })
   const reset = await anon.auth.resetPasswordForEmail(email, { redirectTo })
   if (reset.error) throw new Error(`reset: ${reset.error.message}`)
-  return 'reset'
 }
