@@ -344,6 +344,14 @@ Face ID sign-in (`docs/PASSKEYS.md`, `lib/auth/passkey-browser.ts` pure, `lib/au
 - The challenge is fetched before the tap (`use-challenge.ts`): Safari opens the Face ID sheet only shortly after a tap.
 - Volunteers app is NOT covered: it does not use Supabase Auth (own email code + 60-day cookie) and lives on another domain.
 
+Forgot password + the way home (2026-12-12, Yael's questions before presenting the portal):
+- `/login/forgot` (public under /login): Supabase reset email via `sendPasswordReset` (`lib/staff/store.ts`, implicit flow, shared with
+  Staff → "Send new link") to an ACTIVE staff member with a role only (`resetTarget`, `lib/staff/rules.ts`); the answer is the same for any
+  address (no enumeration); rate-limited per IP and per address; audited `auth.password_reset` as the person. Lands on `/login/set-password`,
+  now Hebrew. Needs the Supabase Redirect URL allow-list (see PR #47) and an email sender that is not rate-limited to a few per hour.
+- Every console page: "פורטל הצוות" in the top bar (house icon on phones) and the JAS logo → `/portal`. A portal button that opens
+  another app in a new tab carries an icon saying so (`TrackedLink`, `mark`). Both guides explain both (`#forgot`, `#back`).
+
 Function region: `vercel.json` `regions: ["hnd1"]` (Tokyo) because the CC Supabase project is in ap-northeast-1 (owner, 2026-11-20).
 From iad1 every database call cost 220–640 ms and a page or sale makes several in sequence; from hnd1 they are a few ms, and the
 browser (Israel) pays one longer hop per request instead. Calls to the website / gift card endpoints (US) and Grow (Israel) got

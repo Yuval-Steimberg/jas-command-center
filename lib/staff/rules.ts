@@ -50,3 +50,16 @@ export function refuseResend(actor: { id: string; role: Role }, staff: readonly 
   if (actor.role !== 'owner' && target.role === 'owner') return 'Only an owner can send an owner a sign-in link.'
   return null
 }
+
+/**
+ * "Forgot password" on the sign-in page: who a reset email may go to. Only an
+ * ACTIVE person on the staff list (the auth project may hold other accounts,
+ * and a deactivated person must not get back in by resetting). The page shows
+ * the same sentence whatever this returns (a person with no role cannot sign in either, so gets nothing), so it never tells a stranger
+ * whether an address is on the staff.
+ */
+export function resetTarget(staff: readonly StaffMember[], email: string): StaffMember | null {
+  const e = email.trim().toLowerCase()
+  if (!e) return null
+  return staff.find((s) => s.active && s.role !== null && s.email.trim().toLowerCase() === e) ?? null
+}

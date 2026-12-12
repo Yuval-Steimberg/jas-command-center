@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { Bell, Search, LogOut } from 'lucide-react'
+import { Bell, Search, LogOut, House } from 'lucide-react'
 import { notificationState, liveHealth } from '@/lib/live'
 import { rollup } from '@/lib/integrations/types'
 import { StatusBadge } from '@/components/ui/status'
@@ -37,6 +37,12 @@ export function Topbar({ user, nav }: { user: CurrentUser; nav: typeof NAV }) {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-ground/95 px-3 backdrop-blur-sm sm:px-5">
       <MobileNav groups={nav} />
+      {/* The way home from any console page, one tap, on every screen size (the portal is everyone's home page). */}
+      {/* Phone: a house (home), named for screen readers; the header has no room for the words there. */}
+      <Link href="/portal" aria-label="Team portal (home) · פורטל הצוות" className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-2.5 text-sm font-medium text-forest hover:bg-sunken sm:px-3">
+        <House aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.75} />
+        <span dir="rtl" lang="he" className="hidden sm:inline">פורטל הצוות</span>
+      </Link>
       <form action="/search" role="search" className="relative hidden max-w-sm flex-1 md:block">
         <Search aria-hidden className="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
         <label>

@@ -25,7 +25,7 @@ export function ActionRow({ a }: { a: ActionView }) {
       {a.external ? (
         <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
           <ExternalLink aria-hidden className="size-4" />
-          <span className="sr-only sm:not-sr-only">נפתח בחלון חדש</span>
+          <span className="sr-only sm:not-sr-only">נפתח בלשונית חדשה</span>
         </span>
       ) : (
         <ChevronLeft aria-hidden className="hidden size-5 shrink-0 text-muted sm:block" />
@@ -35,7 +35,7 @@ export function ActionRow({ a }: { a: ActionView }) {
   const cls = 'flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 outline-offset-4'
   return (
     <li className="flex items-center gap-2 rounded-lg border border-line bg-surface py-3 pe-3 ps-4 shadow-card sm:gap-3 sm:p-4">
-      <TrackedLink id={a.id} href={a.href} external={a.external} className={cls}>
+      <TrackedLink id={a.id} href={a.href} external={a.external} className={cls} mark={false}>
         {body}
       </TrackedLink>
       {/* On a phone the two buttons are icons (still 44px, named for screen readers), so a row stays one row. */}

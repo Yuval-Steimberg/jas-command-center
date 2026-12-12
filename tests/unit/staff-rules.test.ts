@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { refuseInvite, refuseResend, refuseStaffChange, type StaffMember } from '@/lib/staff/rules'
+import { refuseInvite, refuseResend, refuseStaffChange, resetTarget, type StaffMember } from '@/lib/staff/rules'
 
 const m = (id: string, role: StaffMember['role'], active = true): StaffMember => ({ id, email: `${id}@x.co`, name: id, role, active })
 const staff = [m('own', 'owner'), m('adm', 'admin'), m('ops', 'operations_manager'), m('old', 'viewer', false)]
@@ -37,5 +37,11 @@ describe('staff rules', () => {
     expect(refuseResend({ id: 'own', role: 'owner' }, staff, 'old')).toMatch(/Reactivate/)
     expect(refuseResend({ id: 'adm', role: 'admin' }, staff, 'own')).toMatch(/Only an owner/)
     expect(refuseResend({ id: 'own', role: 'owner' }, staff, 'nobody')).toMatch(/not on the staff/)
+  })
+  it('sends a forgot-password email only to an active person on the staff list', () => {
+    expect(resetTarget(staff, '  ADM@X.co ')?.id).toBe('adm')
+    expect(resetTarget(staff, 'old@x.co')).toBeNull()
+    expect(resetTarget(staff, 'stranger@x.co')).toBeNull()
+    expect(resetTarget(staff, '')).toBeNull()
   })
 })
