@@ -77,8 +77,9 @@ export const SEED_ACTIONS: PortalAction[] = [
 
   act('admin', 1, 'links', 'ניהול קישורים', 'הוספה, שינוי וסדר של הכפתורים בפורטל', '/portal/manage', 'portal:manage', 'manager'),
   act('admin', 2, 'staff', 'צוות והרשאות', 'הזמנת אנשים ושינוי תפקיד', '/settings/staff', 'users:manage', 'manager'),
-  act('admin', 3, 'systems', 'מצב המערכות', 'האם כל מערכת עובדת עכשיו', '/integrations', 'integrations:read', 'manager'),
-  act('admin', 4, 'console', 'מערכת הניהול המלאה', 'כל המסכים המפורטים (באנגלית)', '/console', 'integrations:read', 'manager'),
+  // Switched off by 0019 (owner, 2026-12-13: "remove this"). Pages kept; link management can switch them on again.
+  act('admin', 3, 'systems', 'מצב המערכות', 'האם כל מערכת עובדת עכשיו', '/integrations', 'integrations:read', 'manager', false),
+  act('admin', 4, 'console', 'מערכת הניהול המלאה', 'כל המסכים המפורטים (באנגלית)', '/console', 'integrations:read', 'manager', false),
   // 0017.
   act('admin', 5, 'change-chat', 'שינוי בפורטל בשיחה', 'אומרים מה לשנות, בכתב, בקול או בצילום מסך', '/portal/change', 'portal:manage', 'manager'),
   // 0015. Redeeming and the gift card admin are in the gift card system itself, behind its own sign-in.

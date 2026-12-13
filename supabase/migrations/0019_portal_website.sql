@@ -37,3 +37,11 @@ insert into cc_portal_actions (id, category_id, title, description, destination,
   ('volunteer-reminder', 'volunteers', 'תזכורת למתנדבים', 'מייל שבועי למי שמשובץ, והודעה לקבוצה', '/schedule/remind', 'team', 'volunteers:read_pii', 6, true)
 on conflict (id) do update set category_id = excluded.category_id, sort = excluded.sort, updated_at = now()
   where cc_portal_actions.category_id = 'design';
+
+-- ניהול: "מצב המערכות" and "מערכת הניהול המלאה" switched off for everyone
+-- (owner, 2026-12-13: "remove this"). The pages stay; link management can switch them on again.
+insert into cc_portal_actions (id, category_id, title, description, destination, audience, permission, sort, active) values
+  ('systems', 'admin', 'מצב המערכות', 'האם כל מערכת עובדת עכשיו', '/integrations', 'manager', 'integrations:read', 3, false),
+  ('console', 'admin', 'מערכת הניהול המלאה', 'כל המסכים המפורטים (באנגלית)', '/console', 'manager', 'integrations:read', 4, false)
+on conflict (id) do update set active = false, updated_at = now()
+  where cc_portal_actions.active;
