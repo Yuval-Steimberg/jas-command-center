@@ -1,13 +1,12 @@
-/**
- * Who sees "דורש תשומת לב" on the portal home (owner, 2026-12-13: "this will
- * show only for Yael and Yuval"). Decided on the server from the signed-in
- * profile's email, never from the browser. It is a list of people, not a role,
- * because that is what was asked; the alerts themselves stay where they were
- * (/notifications, under their own permissions).
- */
-export const ATTENTION_VIEWERS: readonly string[] = ['steimbergyael@gmail.com', 'yuvalste13@gmail.com']
+import type { Role } from '@/lib/auth/rbac'
 
-export function seesAttention(email: string | null | undefined): boolean {
-  const e = email?.trim().toLowerCase()
-  return !!e && ATTENTION_VIEWERS.includes(e)
+/**
+ * Who sees "מה מחכה לי היום" and "דורש תשומת לב" on the portal home (owner,
+ * 2026-12-13: "all of this should be only for the owner"; it replaces the
+ * earlier list of two email addresses). The ROLE decides, on the server,
+ * from the signed-in profile; everyone else gets neither section and nothing
+ * behind them is read. Yael and Yuval see them once each has the owner role.
+ */
+export function seesOwnerPanels(role: Role | string | null | undefined): boolean {
+  return role === 'owner'
 }

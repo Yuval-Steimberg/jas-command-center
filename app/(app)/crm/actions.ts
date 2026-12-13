@@ -7,6 +7,7 @@ import { runAct, formStr as str, formShekels, type ActionState } from '@/lib/ops
 import { CHANNELS, CONTACT_ROLES, DEAL_STAGES, type Channel, type ContactRole, type DealStage } from '@/lib/ops/types'
 import { normalizeEmail, normalizePhone, OPEN_STAGES } from '@/lib/crm/model'
 import { logInteraction } from '@/lib/crm/service'
+import { saveContact } from '@/lib/crm/save-contact'
 
 const uuid = z.string().uuid()
 
@@ -14,36 +15,9 @@ function rolesOf(f: FormData): ContactRole[] {
   return f.getAll('roles').map(String).filter((r): r is ContactRole => (CONTACT_ROLES as readonly string[]).includes(r))
 }
 
-/** Create or edit a contact. Email and phone are normalised and must not belong to another contact. */
+/** Create or edit a contact. Email and phone are normalised and must not belong to another contact (lib/crm/save-contact.ts, shared with the portal). */
 export async function saveContactAction(_p: ActionState, f: FormData): Promise<ActionState> {
-  const id = uuid.safeParse(f.get('id'))
-  const fullName = str(f, 'fullName', 200)
-  if (!fullName) return { ok: false, message: 'Give the contact a name.' }
-  const rawEmail = str(f, 'email', 200)
-  const rawPhone = str(f, 'phone', 40)
-  const email = normalizeEmail(rawEmail)
-  const phone = normalizePhone(rawPhone)
-  if (rawEmail && !email) return { ok: false, message: 'That email address is not valid.' }
-  if (rawPhone && !phone) return { ok: false, message: 'That phone number is not valid (Israeli numbers, e.g. 050-123-4567).' }
-  const kind = f.get('kind') === 'company' ? 'company' : 'person'
-  const roles = rolesOf(f)
-  let createdId = ''
-  const res = await runAct('crm', ['crm:write'], id.success ? 'crm.contact.update' : 'crm.contact.create', `contact:${id.success ? id.data : 'new'}`, { kind, roles }, async () => {
-    const store = getOpsStore()
-    for (const [e, p] of [[email, null], [null, phone]] as const) {
-      if (!e && !p) continue
-      const other = await store.findContact(e, p)
-      if (other && other.id !== (id.success ? id.data : '')) return { ok: false, message: `${e ? 'This email' : 'This phone'} already belongs to ${other.fullName}. Open that contact instead.` }
-    }
-    const input = { fullName, kind, email, phone, roles: roles.length ? roles : (['lead'] as ContactRole[]), notes: str(f, 'notes', 2000) } as const
-    if (id.success) {
-      await store.updateContact(id.data, input)
-      return { ok: true, message: 'Saved.' }
-    }
-    const c = await store.createContact({ ...input, source: 'manual' })
-    createdId = c.id
-    return { ok: true, message: `Added ${c.fullName}.` }
-  }, ['/crm', ...(id.success ? [`/crm/${id.data}`] : [])])
+  const { res, createdId } = await saveContact(f)
   if (res.ok && createdId) redirect(`/crm/${createdId}`)
   return res
 }

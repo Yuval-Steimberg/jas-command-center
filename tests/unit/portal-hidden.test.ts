@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { seesAttention } from '@/lib/portal/attention-access'
+import { seesOwnerPanels } from '@/lib/portal/attention-access'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
 
 describe('portal home: hidden for now (owner, 2026-12-13)', () => {
@@ -8,12 +8,8 @@ describe('portal home: hidden for now (owner, 2026-12-13)', () => {
     expect(PORTAL_FEATURES.ask).toBe(false)
   })
 
-  it('"needs attention" is for Yael and Yuval only', () => {
-    expect(seesAttention('steimbergyael@gmail.com')).toBe(true)
-    expect(seesAttention(' YuvalSte13@Gmail.com ')).toBe(true)
-    expect(seesAttention('liattrik@gmail.com')).toBe(false)
-    expect(seesAttention('owner@localhost')).toBe(false)
-    expect(seesAttention('')).toBe(false)
-    expect(seesAttention(undefined)).toBe(false)
+  it('"today" and "needs attention" are for the owner role only', () => {
+    expect(seesOwnerPanels('owner')).toBe(true)
+    for (const r of ['admin', 'ops_manager', 'seller', 'scheduler', 'viewer', '', null, undefined]) expect(seesOwnerPanels(r)).toBe(false)
   })
 })

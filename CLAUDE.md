@@ -308,8 +308,9 @@ from DESIGN_AGENT_ADMIN_TOKEN) to the agent's `/cc/sso` (whatssup-bot #41), whic
 registry row: who sees it is a list of people, not a role. In-app guide section `#design-agent` for those people only.
 
 Hidden on the portal home (owner, 2026-12-13): "סריקה" and "לשאול" are off via `PORTAL_FEATURES` (`lib/portal/features.ts`;
-pages and guides kept, the public guide's sections are in HTML comments), and "דורש תשומת לב" is drawn only for the emails in
-`ATTENTION_VIEWERS` (`lib/portal/attention-access.ts`, Yael + Yuval), checked on the page and again inside `Attention`.
+pages and guides kept, the public guide's sections are in HTML comments), and "מה מחכה לי היום" + "דורש תשומת לב" are drawn only for the OWNER role
+(`seesOwnerPanels`, `lib/portal/attention-access.ts`; replaced an email list the same day), checked on the page and again
+inside `Today` / `Attention`, so nothing is read for anyone else.
 
 Portal home for the shop floor (`lib/portal/today.ts` pure, `usage.ts`, `components/portal/{today,frequent,scanner,ask-chat,mic}.tsx`):
 - "מה מחכה לי היום" = `buildToday` over handoverQueue + reserved items + open tasks. It only words those queues (never its own rule);

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { seesOwnerPanels } from '@/lib/portal/attention-access'
 import { AlertTriangle, CheckCircle2, ChevronLeft } from 'lucide-react'
 import { getOpsStore } from '@/lib/ops'
 import { handoverQueue } from '@/lib/sales/views'
@@ -20,7 +21,9 @@ const settle = async <T,>(p: Promise<T>): Promise<T | undefined> => {
  * that end today, and tasks. Each line opens the screen that does the job.
  * A queue that could not be read says so; it never reads as "nothing to do".
  */
-export async function Today({ userId, inventory }: { userId: string; inventory: boolean }) {
+export async function Today({ userId, inventory, role }: { userId: string; inventory: boolean; role: string }) {
+  // Checked here as well as on the page: only the owner sees it, and nothing is read for anyone else.
+  if (!seesOwnerPanels(role)) return null
   const ops = getOpsStore()
   const [handovers, reserved, tasks] = await Promise.all([
     inventory ? settle(handoverQueue({ crm: false, pii: false }).then((q) => q.list)) : Promise.resolve(null),

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
+import { seesOwnerPanels } from '@/lib/portal/attention-access'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { AudienceTag } from '@/components/portal/bits'
 import { SharePortalButton, ShareButtons } from '@/components/portal/share'
@@ -58,11 +59,13 @@ export default async function GuidePage() {
   const s = await getSession()
   if (!s) redirect('/login?next=%2Fportal%2Fguide')
   const manager = can(s.user.role, 'portal:manage', s.overrides)
+  // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
+  const today = seesOwnerPanels(s.user.role)
   const designAgent = usesDesignAgent(s.user.email)
 
   const toc = [
     ['home', 'מה יש במסך הראשי'],
-    ['today', 'מה מחכה לי היום'],
+    ...(today ? [['today', 'מה מחכה לי היום'] as const] : []),
     ...(PORTAL_FEATURES.scan ? [['scan', 'סריקה'] as const] : []),
     ...(PORTAL_FEATURES.ask ? [['ask', 'לשאול'] as const] : []),
     ['buttons', 'כפתורים וקטגוריות'],
@@ -106,13 +109,14 @@ export default async function GuidePage() {
           <ol>
             {PORTAL_FEATURES.scan && PORTAL_FEATURES.ask ? <li><B>סריקה</B> ו<B>לשאול</B>: שני הכפתורים הגדולים. מוסבר בהמשך.</li> : null}
             <li><B>חיפוש</B>: כותבים מה רוצים לעשות (למשל &quot;מכירה&quot; או &quot;מתנדבים&quot;) והכפתור המתאים מופיע מיד.</li>
-            <li><B>מה מחכה לי היום</B>: מה צריך לטפל בו עכשיו.</li>
+            {today ? <li><B>מה מחכה לי היום</B> ו<B>דורש תשומת לב</B> (רק לבעלים): מה צריך לטפל בו עכשיו.</li> : null}
             <li><B>השימושים שלך</B>: הכפתורים שאתם פותחים הכי הרבה, ראשונים.</li>
             <li><B>הקטגוריות</B>: כל העבודה מסודרת לפי נושאים.</li>
           </ol>
           <Tip>כל אחד רואה רק את מה שרלוונטי לתפקיד שלו. אם חסר לכם כפתור, פנו למנהלת הפורטל.</Tip>
         </Section>
 
+        {today ? (
         <Section id="today" icon={ListChecks} title="מה מחכה לי היום">
           <p>רשימה קצרה של מה שמחכה לכם היום. כל שורה היא כפתור: לוחצים, והמסך שמטפל בזה נפתח.</p>
           <ul>
@@ -124,6 +128,7 @@ export default async function GuidePage() {
           <p>שורה עם נקודה כהה ובכתב מודגש היא דחופה, ולכן היא תמיד למעלה.</p>
           <Tip>כשהכול מטופל כתוב &quot;אין כרגע משהו שמחכה לך&quot;. אם כתוב &quot;לא הצלחנו לבדוק עכשיו&quot;, זה לא אומר שאין כלום: כדאי להציץ במסך עצמו.</Tip>
         </Section>
+        ) : null}
 
         {PORTAL_FEATURES.scan ? (
         <Section id="scan" icon={ScanLine} title="סריקה">
