@@ -163,6 +163,7 @@ export default async function GuidePage() {
             <li className="flex flex-wrap items-center gap-2"><AudienceTag audience="manager" /> מסך ניהול.</li>
             <li>כפתור בלי תווית הוא לעבודה הרגילה של הצוות.</li>
           </ul>
+          <p><B>אתר JAS</B>: כל מה שקשור לאתר במקום אחד. פתיחת האתר והחנות (אפשר לשלוח ללקוח), הזמנות מהאתר (מה שולם ומה צריך להכין ולשלוח), הודעות מהטפסים באתר, ולמנהלים גם מה קורה באתר השבוע.</p>
           <p><B>איך חוזרים לפורטל</B> אחרי שלוחצים על כפתור:</p>
           <ul>
             <li className="flex items-start gap-2"><ExternalLink aria-hidden className="mt-1 size-5 shrink-0 text-forest" /><span>כפתור עם הסימן הזה פותח מערכת אחרת (אפליקציית השטח, המתנדבים, האתר, המפה, השוברים) <B>בלשונית חדשה</B>. הפורטל נשאר פתוח בלשונית הקודמת: סוגרים את הלשונית החדשה או עוברים חזרה.</span></li>

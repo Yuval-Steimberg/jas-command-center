@@ -13,7 +13,7 @@ import { can, type Permission, type PermissionOverrides, type Role } from '@/lib
  * (tests/unit/portal.test.ts checks every seeded internal destination).
  */
 
-export const PORTAL_ICONS = ['volunteers', 'mapping', 'inventory', 'design', 'map', 'admin', 'gift', 'link'] as const
+export const PORTAL_ICONS = ['volunteers', 'mapping', 'inventory', 'design', 'map', 'admin', 'gift', 'website', 'link'] as const
 export type PortalIcon = (typeof PORTAL_ICONS)[number]
 
 /**
@@ -93,6 +93,8 @@ export const PORTAL_TWIN: Readonly<Record<string, string>> = {
   '/settings/staff': '/portal/staff',
   '/integrations': '/portal/systems',
   '/website/inquiries': '/portal/messages',
+  '/website/orders': '/portal/orders',
+  '/website': '/portal/website',
 }
 
 /** The portal page for an internal address, or the address itself. A query string is kept. */
