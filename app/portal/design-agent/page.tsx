@@ -47,7 +47,7 @@ export default async function DesignAgentPage({ searchParams }: { searchParams?:
               <MessagesSquare aria-hidden className="size-7 shrink-0" strokeWidth={1.75} />
               <span className="min-w-0 flex-1">
                 <span className="block text-lg font-bold">שיחה עם הסוכן</span>
-                <span className="block text-sm text-cream/85">כותבים, מדברים או שולחים תמונה ומסמך, ומאשרים את העיצוב</span>
+                <span className="block text-sm text-cream/85">צ׳אט כמו בטלגרם: כותבים, מצרפים תמונה או מסמך, ומאשרים את העיצוב</span>
               </span>
               <ExternalLink aria-label="נפתח בלשונית חדשה" className="size-5 shrink-0" strokeWidth={1.75} />
             </a>

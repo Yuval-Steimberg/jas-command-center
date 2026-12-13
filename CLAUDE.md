@@ -304,7 +304,7 @@ Portal change chat (`/portal/change`, `lib/portal/change-chat.ts` pure + `change
 Design agent in the portal (yuval, 2026-12-13): fixed card "סוכן העיצוב" on the portal home + `/portal/design-agent`, only for
 `DESIGN_AGENT_USERS` (`lib/portal/design-agent-access.ts`, Yael + Yuval, by email on the server). `/portal/design-agent/open?to=chat|system`
 re-checks, audits `design_agent.sign_in`, and redirects with a 1-minute single-use ticket (`lib/integrations/design-agent/sso.ts`, key derived
-from DESIGN_AGENT_ADMIN_TOKEN) to the agent's `/cc/sso` (whatssup-bot #41), which gives that person their own web chat (`web:<email>`). Not a
+from DESIGN_AGENT_ADMIN_TOKEN) to the agent's `/cc/sso` (whatssup-bot #41), which gives that person their own web chat (`web:<email>`) at `/cc/chat`: text + photos/documents, no voice (owner). Not a
 registry row: who sees it is a list of people, not a role. In-app guide section `#design-agent` for those people only.
 
 Hidden on the portal home (owner, 2026-12-13): "סריקה" and "לשאול" are off via `PORTAL_FEATURES` (`lib/portal/features.ts`;
