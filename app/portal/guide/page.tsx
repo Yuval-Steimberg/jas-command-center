@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { usesDesignAgent } from '@/lib/portal/design-agent-access'
 import {
   ArrowRight,
   BookOpen,
@@ -20,6 +21,7 @@ import {
   Smartphone,
   Star,
   type LucideIcon,
+  Palette,
 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
@@ -59,6 +61,7 @@ export default async function GuidePage() {
   const manager = can(s.user.role, 'portal:manage', s.overrides)
   // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
   const today = seesOwnerPanels(s.user.role)
+  const designAgent = usesDesignAgent(s.user.email)
 
   const toc = [
     ['home', 'מה יש במסך הראשי'],
@@ -70,6 +73,7 @@ export default async function GuidePage() {
     ['install', 'הפורטל כאפליקציה בטלפון'],
     ['faceid', 'כניסה עם Face ID'],
     ['forgot', 'שכחתי סיסמה'],
+    ...(designAgent ? [['design-agent', 'סוכן העיצוב'] as const] : []),
     ...(manager ? [['manage', 'למנהלת הפורטל']] : []),
     ['help', 'כשמשהו לא עובד'],
   ] as const
@@ -243,6 +247,18 @@ export default async function GuidePage() {
           </ol>
           <Tip>המייל לא הגיע? בודקים בספאם. הקישור טוב לפעם אחת; אם פג תוקפו, מבקשים חדש באותה דרך. ועדיין לא? מנהלת הפורטל שולחת קישור חדש ממסך צוות והרשאות.</Tip>
         </Section>
+
+        {designAgent ? (
+          <Section id="design-agent" icon={Palette} title="סוכן העיצוב">
+            <p>הכרטיס <B>סוכן העיצוב</B> במסך הראשי פותח את המעצב של JAS בדפדפן, בלי סיסמה נוספת. הוא מופיע רק ליעל וליובל.</p>
+            <ol>
+              <li><B>שיחה עם הסוכן</B>: כותבים מה צריך (למשל: פלייר לסדנה ביום שישי), אפשר גם להקליט או לצרף תמונה ומסמך בכפתור המהדק.</li>
+              <li>הסוכן שולח תצוגה מקדימה. מבקשים שינויים באותה שיחה, ולוחצים <B>אישור</B> כדי לקבל את הקבצים הסופיים.</li>
+              <li><B>מרכז הבקרה</B>: המשימות, האישורים וההגדרות של הסוכן (באנגלית).</li>
+            </ol>
+            <Tip>השיחה בדפדפן נפרדת מהשיחה בטלגרם, ולכל אחד שיחה משלו.</Tip>
+          </Section>
+        ) : null}
 
         {manager ? (
           <Section id="manage" icon={Eye} title="למנהלת הפורטל">

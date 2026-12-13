@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
-import { ChevronLeft, Eye, MessageCircleQuestion, ScanLine } from 'lucide-react'
+import { ChevronLeft, ExternalLink, Eye, MessageCircleQuestion, ScanLine } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can, ROLES, type Role } from '@/lib/auth/rbac'
 import { portalView } from '@/lib/portal/views'
@@ -16,6 +16,7 @@ import { TrackedLink } from '@/components/portal/tracked-link'
 import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { seesOwnerPanels } from '@/lib/portal/attention-access'
+import { usesDesignAgent } from '@/lib/portal/design-agent-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,6 +40,8 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const inventory = can(s.user.role, 'inventory:read', s.overrides)
   const scan = PORTAL_FEATURES.scan && mine && (inventory || can(s.user.role, 'gift_cards:read', s.overrides))
   const askable = PORTAL_FEATURES.ask && mine && can(s.user.role, 'assistant:use', s.overrides)
+  // סוכן העיצוב: a fixed card, not a registry row, because who sees it is a list of people (design-agent-access.ts)
+  const designAgent = !asRole && usesDesignAgent(s.user.email)
   const name = firstName(s.user.name)
 
   return (
@@ -113,7 +116,7 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
             </Suspense>
           </div>
         ) : null}
-        {categories.length ? (
+        {categories.length || designAgent ? (
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             {categories.map((c) => (
               <li key={c.id} className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
@@ -147,6 +150,32 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
                 </ul>
               </li>
             ))}
+            {designAgent ? (
+              <li className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
+                <Link href="/portal/design-agent" className="group flex min-h-28 flex-col gap-3 rounded-lg p-4 hover:bg-sunken sm:min-h-0 sm:flex-row sm:items-center">
+                  <CategoryIcon icon="design" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-bold leading-tight text-ink">סוכן העיצוב</span>
+                    <span className="mt-1 block text-xs text-muted sm:text-sm">פליירים, דפי מידע ותעודות, בשיחה</span>
+                  </span>
+                  <ChevronLeft aria-hidden className="hidden size-5 shrink-0 text-muted sm:block" />
+                </Link>
+                <ul className="hidden flex-wrap gap-2 border-t border-line/70 px-4 pb-4 pt-3 sm:flex">
+                  <li>
+                    <a href="/portal/design-agent/open?to=chat" target="_blank" rel="noopener" className="inline-flex h-11 items-center gap-1.5 rounded-full bg-sage-soft/70 px-3.5 text-sm font-medium text-forest hover:bg-sage-soft">
+                      שיחה עם הסוכן
+                      <ExternalLink aria-label="נפתח בלשונית חדשה" className="size-3.5" strokeWidth={1.75} />
+                    </a>
+                  </li>
+                  <li>
+                    <a href="/portal/design-agent/open?to=system" target="_blank" rel="noopener" className="inline-flex h-11 items-center gap-1.5 rounded-full bg-sage-soft/70 px-3.5 text-sm font-medium text-forest hover:bg-sage-soft">
+                      מרכז הבקרה
+                      <ExternalLink aria-label="נפתח בלשונית חדשה" className="size-3.5" strokeWidth={1.75} />
+                    </a>
+                  </li>
+                </ul>
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p className="mt-6 rounded-lg border border-line bg-surface p-5 text-base text-muted">עוד לא הוגדרו לך פעולות בפורטל. כדאי לפנות למנהלת הפורטל.</p>
