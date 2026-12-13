@@ -35,6 +35,9 @@ export const SEED_CATEGORIES: PortalCategory[] = [
   cat('admin', 'ניהול', 'קישורים, צוות ומצב המערכות', 'admin', 6),
   // 0015. Same sort as inventory: the id puts it just before it, next to the other selling work.
   cat('gift-cards', 'שוברי מתנה', 'בדיקה, מימוש ומכירה של שוברים', 'gift', 3),
+  // 0019 (owner, 2026-12-13): everything about the JAS website in one card, in place of עיצוב ותקשורת
+  // (whose two working buttons moved: the website messages here, the volunteer reminder to מתנדבים).
+  cat('website', 'אתר JAS', 'האתר, החנות, ההזמנות וההודעות', 'website', 4),
 ]
 
 export const SEED_ACTIONS: PortalAction[] = [
@@ -42,6 +45,7 @@ export const SEED_ACTIONS: PortalAction[] = [
   act('volunteers', 2, 'volunteers-weekly', 'מי מגיע כל שבוע', 'הצוות הקבוע של כל יום וכמה צריך', '/schedule/team', 'volunteers:read_pii'),
   act('volunteers', 3, 'attendance', 'עדכון נוכחות', 'סימון מי הגיע למשמרת', '/volunteers/calendar', 'volunteers:operate'),
   act('volunteers', 4, 'volunteers-manage', 'ניהול מתנדבים', 'רשימת המתנדבים, פעילויות ודוחות', '/volunteers', 'volunteers:read', 'manager'),
+  act('volunteers', 6, 'volunteer-reminder', 'תזכורת למתנדבים', 'מייל שבועי למי שמשובץ, והודעה לקבוצה', '/schedule/remind', 'volunteers:read_pii'),
   act('volunteers', 5, 'volunteer-absence', 'קישור לדיווח היעדרות', 'למתנדבים: נכנסים מהטלפון ומדווחים שלא יגיעו', 'app:volunteers/my', 'volunteers:read', 'customer'),
 
   act('mapping', 1, 'map-apartment', 'מיפוי דירה', 'אפליקציית השטח: צילום ותיעוד בתוך הדירה', 'app:furniture', 'furniture:read'),
@@ -56,12 +60,17 @@ export const SEED_ACTIONS: PortalAction[] = [
   act('inventory', 5, 'shop-link', 'קישור מלאי ללקוח', 'החנות באתר: שולחים ללקוח כדי שיראה מה יש', 'app:website/shop', 'inventory:read', 'customer'),
   act('inventory', 6, 'inventory-manage', 'ניהול מלאי', 'כל הפריטים, מחירים, מיקומים ודוחות', '/inventory', 'inventory:reports', 'manager'),
 
-  act('design', 1, 'inquiries', 'הודעות מהאתר', 'פניות מטופס יצירת קשר, התנדבות ותרומה', '/website/inquiries', 'website:read_pii'),
-  act('design', 2, 'volunteer-reminder', 'תזכורת למתנדבים', 'מייל שבועי למי שמשובץ, והודעה לקבוצה', '/schedule/remind', 'volunteers:read_pii'),
   // No system behind these yet: off until someone enters the real address in link management.
   act('design', 3, 'designers-group', 'קבוצת המעצבים', 'הקבוצה בטלגרם', '', null, 'team', false),
   act('design', 4, 'materials', 'תיקיית חומרים', 'תמונות, לוגו ותבניות', '', null, 'team', false),
   act('design', 5, 'publishing', 'קישורי פרסום', 'כלים וערוצי פרסום', '', null, 'team', false),
+
+  // 0019. The console's English website pages open their Hebrew portal pages (PORTAL_TWIN).
+  act('website', 1, 'site-open', 'פתיחת האתר', 'האתר כמו שהציבור רואה אותו', 'app:website', null, 'customer'),
+  act('website', 2, 'site-shop', 'החנות באתר', 'הפריטים שעלו לאתר: שולחים ללקוח כדי שיראה מה יש', 'app:website/shop', null, 'customer'),
+  act('website', 3, 'site-orders', 'הזמנות מהאתר', 'מה הזמינו, מה שולם ומה צריך להכין ולשלוח', '/website/orders', 'website:read'),
+  act('website', 4, 'inquiries', 'הודעות מהאתר', 'פניות מטופס יצירת קשר, התנדבות ותרומה', '/website/inquiries', 'website:read_pii'),
+  act('website', 5, 'site-overview', 'מה קורה באתר', 'מכירות, מבקרים והזמנות השבוע, ומה מחכה לטיפול', '/website', 'website:read', 'manager'),
 
   act('map', 1, 'map-open', 'פתיחת המפה', 'המפה השכונתית, כמו שהציבור רואה אותה', 'app:map', null, 'customer'),
   act('map', 2, 'map-edit', 'עריכת מקומות במפה', 'הוספה ותיקון של מקומות', '/map', 'map:write', 'manager'),

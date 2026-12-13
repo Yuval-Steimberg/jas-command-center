@@ -21,6 +21,7 @@ export const WHO_OPTIONS: { permission: Permission | null; label: string }[] = [
   { permission: 'gift_cards:read', label: 'מי שבודק שוברי מתנה' },
   { permission: 'gift_cards:operate', label: 'מי שמממש שוברי מתנה' },
   { permission: 'gift_cards:write', label: 'מנהלי שוברי המתנה' },
+  { permission: 'website:read', label: 'מי שעוקב אחרי האתר' },
   { permission: 'website:read_pii', label: 'מי שעונה להודעות מהאתר' },
   { permission: 'map:write', label: 'מי שעורך את המפה' },
   { permission: 'integrations:read', label: 'מנהלים' },

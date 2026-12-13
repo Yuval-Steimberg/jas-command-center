@@ -44,8 +44,15 @@ describe('destinations', () => {
 describe('who sees what', () => {
   it('a shop seller sees the shop and customer work only', () => {
     // Intake: a seller may take collected items into storage (inventory:operate), listed under mapping where the job starts.
-    expect(ids('seller')).toEqual(['intake', 'gift-buy-link', 'item-search', 'sale', 'item-new', 'customer-new', 'shop-link', 'map-open'])
-    expect(seen('seller').map((c) => c.id)).toEqual(['mapping', 'gift-cards', 'inventory', 'map'])
+    // The website card: a seller gets only its two public links (site + shop, to send a customer), no orders or numbers.
+    expect(ids('seller')).toEqual(['intake', 'gift-buy-link', 'item-search', 'sale', 'item-new', 'customer-new', 'shop-link', 'site-open', 'site-shop', 'map-open'])
+    expect(seen('seller').map((c) => c.id)).toEqual(['mapping', 'gift-cards', 'inventory', 'website', 'map'])
+  })
+
+  it('the website card holds every website button; עיצוב ותקשורת has none left and is not shown', () => {
+    expect(ids('owner').filter((x) => x.startsWith('site-') || x === 'inquiries')).toEqual(['site-open', 'site-shop', 'site-orders', 'inquiries', 'site-overview'])
+    expect(seen('owner').map((c) => c.id)).not.toContain('design')
+    expect(ids('owner')).toContain('volunteer-reminder')
   })
 
   it('gift cards: redeeming, finding and the admin follow the gift card permissions; the buy link is for everyone', () => {
@@ -135,7 +142,7 @@ describe('the seeded links', () => {
     expect(resolveDestination('/website/inquiries?status=all', APPS)).toMatchObject({ ok: true, href: '/portal/messages?status=all' })
     expect(resolveDestination('/inventory', APPS)).toMatchObject({ ok: true, href: '/inventory' })
     const twinned = SEED_ACTIONS.filter((a) => a.destination in PORTAL_TWIN).map((a) => a.id).sort()
-    expect(twinned).toEqual(['inquiries', 'staff', 'systems'])
+    expect(twinned).toEqual(['inquiries', 'site-orders', 'site-overview', 'staff', 'systems'])
   })
 
   it('customer links are public addresses, and pass the save rules', () => {
@@ -148,11 +155,11 @@ describe('the seeded links', () => {
   it('ids are unique and every category exists', () => {
     expect(new Set(SEED_ACTIONS.map((a) => a.id)).size).toBe(SEED_ACTIONS.length)
     for (const a of SEED_ACTIONS) expect(SEED_CATEGORIES.some((c) => c.id === a.categoryId), a.id).toBe(true)
-    expect(SEED_CATEGORIES).toHaveLength(7)
+    expect(SEED_CATEGORIES).toHaveLength(8)
   })
 
   it('the migrations insert exactly the same set', () => {
-    const sql = ['0014_portal.sql', '0015_portal_gift_cards.sql', '0017_portal_change_chat.sql'].map((f) => readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8')).join('\n')
+    const sql = ['0014_portal.sql', '0015_portal_gift_cards.sql', '0017_portal_change_chat.sql', '0019_portal_website.sql'].map((f) => readFileSync(join(process.cwd(), 'supabase/migrations', f), 'utf8')).join('\n')
     const q = (s: string | null) => (s === null ? 'null' : `'${s.replace(/'/g, "''")}'`)
     for (const c of SEED_CATEGORIES) expect(sql, c.id).toContain(`(${q(c.id)}, ${q(c.title)}, ${q(c.subtitle)}, ${q(c.icon)}, ${c.sort}, ${c.active})`)
     for (const a of SEED_ACTIONS)
