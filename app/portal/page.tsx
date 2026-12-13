@@ -14,6 +14,8 @@ import { Today, TodaySkeleton } from '@/components/portal/today'
 import { Frequent } from '@/components/portal/frequent'
 import { TrackedLink } from '@/components/portal/tracked-link'
 import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
+import { PORTAL_FEATURES } from '@/lib/portal/features'
+import { seesAttention } from '@/lib/portal/attention-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,12 +32,12 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const asRole = searchParams?.as && (ROLES as readonly string[]).includes(searchParams.as) && can(s.user.role, 'portal:manage', s.overrides) ? (searchParams.as as Role) : null
   const role = asRole ?? s.user.role
   const { categories, search, problem } = await portalView(role, asRole ? undefined : s.overrides)
-  const manager = !asRole && can(s.user.role, 'integrations:read', s.overrides)
+  const manager = !asRole && can(s.user.role, 'integrations:read', s.overrides) && seesAttention(s.user.email)
   // The person's own tools. In a role preview they belong to the previewer, so they are not shown.
   const mine = !asRole
   const inventory = can(s.user.role, 'inventory:read', s.overrides)
-  const scan = mine && (inventory || can(s.user.role, 'gift_cards:read', s.overrides))
-  const askable = mine && can(s.user.role, 'assistant:use', s.overrides)
+  const scan = PORTAL_FEATURES.scan && mine && (inventory || can(s.user.role, 'gift_cards:read', s.overrides))
+  const askable = PORTAL_FEATURES.ask && mine && can(s.user.role, 'assistant:use', s.overrides)
   const name = firstName(s.user.name)
 
   return (
@@ -104,7 +106,7 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
           <div className="mt-5">
             <Suspense fallback={<AttentionSkeleton />}>
               {/* Handovers are already in "today" above. */}
-              <Attention inventory={false} />
+              <Attention inventory={false} viewerEmail={s.user.email} />
             </Suspense>
           </div>
         ) : null}

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>מדריך לפורטל הצוות · Just A Second</title>
-<meta name="description" content="איך משתמשים בפורטל הצוות של Just A Second: סריקה, שאלות, מה מחכה לי היום ושיתוף קישורים.">
+<meta name="description" content="איך משתמשים בפורטל הצוות של Just A Second: מה מחכה לי היום, כפתורים ושיתוף קישורים.">
 <!-- The preview card WhatsApp (and other apps) show for a shared link. Absolute URLs: a preview is fetched from outside. -->
 <meta property="og:type" content="article">
 <meta property="og:locale" content="he_IL">
 <meta property="og:site_name" content="Just A Second">
 <meta property="og:title" content="מדריך לפורטל הצוות">
-<meta property="og:description" content="סריקה, שאלות, מה מחכה לי היום ושיתוף קישורים. מדריך קצר לצוות Just A Second.">
+<meta property="og:description" content="מה מחכה לי היום, כפתורים ושיתוף קישורים. מדריך קצר לצוות Just A Second.">
 <meta property="og:url" content="https://jas-command-center.vercel.app/portal-guide.html">
 <meta property="og:image" content="https://jas-command-center.vercel.app/shop-icon?size=512">
 <meta property="og:image:width" content="512">
@@ -97,8 +97,10 @@
     <li><a href="#enter">איך נכנסים</a></li>
     <li><a href="#home">מה יש במסך הראשי</a></li>
     <li><a href="#today">מה מחכה לי היום</a></li>
+    <!-- hidden for now (owner, 2026-12-13), see lib/portal/features.ts:
     <li><a href="#scan">סריקה</a></li>
     <li><a href="#ask">לשאול</a></li>
+    -->
     <li><a href="#buttons">כפתורים וקטגוריות</a></li>
     <li><a href="#share">שיתוף קישורים</a></li>
     <li><a href="#install">הפורטל כאפליקציה בטלפון</a></li>
@@ -136,7 +138,9 @@
   <h2><span class="num">2</span>מה יש במסך הראשי</h2>
   <p>מלמעלה למטה:</p>
   <ol>
+    <!-- hidden for now (owner, 2026-12-13), see lib/portal/features.ts:
     <li><span class="btn">סריקה</span> ו-<span class="btn btn-light">לשאול</span>: שני הכפתורים הגדולים. מוסבר בהמשך.</li>
+    -->
     <li><b>חיפוש</b>: כותבים מה רוצים לעשות (למשל "מכירה" או "מתנדבים") והכפתור המתאים מופיע מיד.</li>
     <li><b>מה מחכה לי היום</b>: מה צריך לטפל בו עכשיו.</li>
     <li><b>השימושים שלך</b>: הכפתורים שאתם פותחים הכי הרבה, ראשונים.</li>
@@ -159,6 +163,7 @@
   <div class="tip">כשהכול מטופל כתוב "אין כרגע משהו שמחכה לך". אם כתוב "לא הצלחנו לבדוק עכשיו", זה לא אומר שאין כלום: כדאי להציץ במסך עצמו.</div>
 </section>
 
+<!-- hidden for now (owner, 2026-12-13), see lib/portal/features.ts:
 <section id="scan">
   <h2><span class="num">4</span>סריקה</h2>
   <p>כפתור אחד לכל קוד בחנות:</p>
@@ -192,9 +197,10 @@
   </ol>
   <div class="tip">כאן רק שואלים. שינויים (מכירה, שמירה, עדכון) עושים במסכים עצמם. התשובות מבוססות רק על מה שמותר לכם לראות.</div>
 </section>
+-->
 
 <section id="buttons">
-  <h2><span class="num">6</span>כפתורים וקטגוריות</h2>
+  <h2><span class="num">4</span>כפתורים וקטגוריות</h2>
   <p>בטלפון לוחצים על קטגוריה ורואים את הכפתורים שלה. במחשב הכפתורים הנפוצים מופיעים כבר על הכרטיס.</p>
   <p>ליד חלק מהכפתורים יש תווית שאומרת למי הם מיועדים:</p>
   <ul>
@@ -213,7 +219,7 @@
 </section>
 
 <section id="share">
-  <h2><span class="num">7</span>שיתוף קישורים</h2>
+  <h2><span class="num">5</span>שיתוף קישורים</h2>
   <p>ליד כל כפתור יש שני כפתורים קטנים:</p>
   <ul>
     <li><b>העתקה</b>: מעתיק את הקישור. מדביקים אותו בוואטסאפ, במייל או בכל מקום.</li>
@@ -230,7 +236,7 @@
 </section>
 
 <section id="install">
-  <h2><span class="num">8</span>הפורטל כאפליקציה בטלפון</h2>
+  <h2><span class="num">6</span>הפורטל כאפליקציה בטלפון</h2>
   <p>כדי לפתוח את הפורטל בלחיצה אחת, כמו אפליקציה:</p>
   <h3>באייפון (Safari)</h3>
   <ol>
@@ -248,7 +254,7 @@
 </section>
 
 <section id="manage" class="manager">
-  <h2><span class="num">9</span>למנהלת הפורטל</h2>
+  <h2><span class="num">7</span>למנהלת הפורטל</h2>
   <p>החלק הזה רק למי שמנהל את הפורטל. שתי דרכים לשנות אותו, שתיהן בקטגוריה <b>ניהול</b>:</p>
   <h3>שינוי בפורטל בשיחה</h3>
   <p>כותבים, מקליטים או שולחים צילום מסך, ואומרים מה לשנות. Claude מציע כל שינוי בכרטיס של "עכשיו" ו"אחרי", ושום דבר לא משתנה עד שלוחצים <b>אישור ופרסום</b>.</p>
@@ -268,7 +274,7 @@
 </section>
 
 <section id="help">
-  <h2><span class="num">10</span>כשמשהו לא עובד</h2>
+  <h2><span class="num">8</span>כשמשהו לא עובד</h2>
   <ul>
     <li><b>חסר לי כפתור</b>: כל אחד רואה רק את מה שמתאים לתפקיד שלו. פנו למנהלת הפורטל.</li>
     <li><b>הקישור ששלחו לי מבקש סיסמה</b>: זה קישור של הצוות. נכנסים עם המשתמש שלכם.</li>

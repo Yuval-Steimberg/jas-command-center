@@ -301,6 +301,10 @@ Portal change chat (`/portal/change`, `lib/portal/change-chat.ts` pure + `change
   workflow), and `.github/workflows/portal-request.yml` hands it to Claude Code, which opens a PR. Live only after a person merges.
 - Effects in client components use braces: Chrome's `scrollIntoView` returns a Promise, and returning it from an effect crashes React.
 
+Hidden on the portal home (owner, 2026-12-13): "סריקה" and "לשאול" are off via `PORTAL_FEATURES` (`lib/portal/features.ts`;
+pages and guides kept, the public guide's sections are in HTML comments), and "דורש תשומת לב" is drawn only for the emails in
+`ATTENTION_VIEWERS` (`lib/portal/attention-access.ts`, Yael + Yuval), checked on the page and again inside `Attention`.
+
 Portal home for the shop floor (`lib/portal/today.ts` pure, `usage.ts`, `components/portal/{today,frequent,scanner,ask-chat,mic}.tsx`):
 - "מה מחכה לי היום" = `buildToday` over handoverQueue + reserved items + open tasks. It only words those queues (never its own rule);
   an unreadable queue is named (`unreadable`), a queue the person may not see is null and silent. Managers' `Attention` no longer

@@ -4,6 +4,7 @@ import { visibleAlerts } from '@/lib/live'
 import { handoverQueue } from '@/lib/sales/views'
 import type { Product } from '@/lib/auth/rbac'
 import { cn } from '@/lib/cn'
+import { seesAttention } from '@/lib/portal/attention-access'
 
 const PRODUCT_HE: Record<Product, string> = {
   website: 'באתר',
@@ -25,7 +26,9 @@ type Line = { text: string; href: string; urgent?: boolean; unknown?: boolean }
  * is counted here: alerts come from the console's own sweep (lib/alerts.ts),
  * handovers from the shop's own queue.
  */
-export async function Attention({ inventory }: { inventory: boolean }) {
+export async function Attention({ inventory, viewerEmail }: { inventory: boolean; viewerEmail: string }) {
+  // Checked here as well as on the page, so no other caller can draw it for someone else (and nothing is read for them).
+  if (!seesAttention(viewerEmail)) return null
   const lines: Line[] = []
   const [alerts, handovers] = await Promise.allSettled([visibleAlerts(), inventory ? handoverQueue({ crm: false, pii: false }) : Promise.resolve(null)])
 
