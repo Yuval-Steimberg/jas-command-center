@@ -30,7 +30,8 @@ export const SEED_CATEGORIES: PortalCategory[] = [
   cat('volunteers', 'מתנדבים ושיבוצים', 'מי מגיע, מי חסר ומי מחליף', 'volunteers', 1),
   cat('mapping', 'מיפוי ופינוי דירות', 'הבניינים שאנחנו מפנים', 'mapping', 2),
   cat('inventory', 'מלאי ומכירה', 'חיפוש, מכירה ופריטים חדשים', 'inventory', 3),
-  cat('design', 'עיצוב ותקשורת', 'הודעות, תזכורות וחומרי עבודה', 'design', 4),
+  // Renamed by 0020 (owner, 2026-12-13): the team's own tools. Hidden while every button is off.
+  cat('design', 'כלים לצוות', 'Canva, Monday וקישורים של הצוות', 'link', 7),
   cat('map', 'מפה אזורית', 'המקומות בשכונה', 'map', 5),
   cat('admin', 'ניהול', 'קישורים, צוות ומצב המערכות', 'admin', 6),
   // 0015. Same sort as inventory: the id puts it just before it, next to the other selling work.
@@ -64,6 +65,9 @@ export const SEED_ACTIONS: PortalAction[] = [
   act('design', 3, 'designers-group', 'קבוצת המעצבים', 'הקבוצה בטלגרם', '', null, 'team', false),
   act('design', 4, 'materials', 'תיקיית חומרים', 'תמונות, לוגו ותבניות', '', null, 'team', false),
   act('design', 5, 'publishing', 'קישורי פרסום', 'כלים וערוצי פרסום', '', null, 'team', false),
+  // 0020 (owner, 2026-12-13): the addresses come later; the owner enters each in link management and switches it on.
+  act('design', 1, 'canva', 'Canva של הצוות', 'עיצובים, תבניות ופוסטים', '', null, 'team', false),
+  act('design', 2, 'monday', 'Monday של הצוות', 'משימות ולוחות עבודה', '', null, 'team', false),
 
   // 0019. The console's English website pages open their Hebrew portal pages (PORTAL_TWIN).
   act('website', 1, 'site-open', 'פתיחת האתר', 'האתר כמו שהציבור רואה אותו', 'app:website', null, 'customer'),
