@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { can, ROLES, type Role } from '@/lib/auth/rbac'
-import { checkAction, moveInOrder, newId, portalFor, resolveDestination, safeNext, shareTarget, type AppUrls } from '@/lib/portal/model'
+import { PORTAL_TWIN, checkAction, moveInOrder, newId, portalFor, resolveDestination, safeNext, shareTarget, type AppUrls } from '@/lib/portal/model'
 import { SEED_ACTIONS, SEED_CATEGORIES, seedData } from '@/lib/portal/seed'
 import { memoryPortalStore } from '@/lib/portal/store'
 import { toView } from '@/lib/portal/model'
@@ -120,6 +120,22 @@ describe('the seeded links', () => {
       if (!page || page === 'schedule') continue
       for (const r of ROLES) if (!a.permission || can(r, a.permission)) expect(can(r, page as never), `${r} → ${a.id} → ${a.destination}`).toBe(true)
     }
+  })
+
+  it('a portal button for an English console page opens its Hebrew twin, which demands the same permission', () => {
+    for (const [console, twin] of Object.entries(PORTAL_TWIN)) {
+      expect(pagePermission(twin), twin).not.toBeUndefined()
+      const page = pagePermission(twin)
+      expect(page, twin).toBeTruthy()
+      for (const a of SEED_ACTIONS.filter((x) => x.destination === console)) {
+        for (const r of ROLES) if (!a.permission || can(r, a.permission)) expect(can(r, page as never), `${r} → ${a.id} → ${twin}`).toBe(true)
+      }
+      expect(resolveDestination(console, APPS)).toMatchObject({ ok: true, href: twin, external: false })
+    }
+    expect(resolveDestination('/website/inquiries?status=all', APPS)).toMatchObject({ ok: true, href: '/portal/messages?status=all' })
+    expect(resolveDestination('/inventory', APPS)).toMatchObject({ ok: true, href: '/inventory' })
+    const twinned = SEED_ACTIONS.filter((a) => a.destination in PORTAL_TWIN).map((a) => a.id).sort()
+    expect(twinned).toEqual(['inquiries', 'staff', 'systems'])
   })
 
   it('customer links are public addresses, and pass the save rules', () => {

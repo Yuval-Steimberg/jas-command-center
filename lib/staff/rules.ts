@@ -63,3 +63,28 @@ export function resetTarget(staff: readonly StaffMember[], email: string): Staff
   if (!e) return null
   return staff.find((s) => s.active && s.role !== null && s.email.trim().toLowerCase() === e) ?? null
 }
+
+/**
+ * The same refusals in Hebrew, for the portal's צוות והרשאות. Keyed by the
+ * English sentence so the rules above stay the one place that decides;
+ * tests/unit/staff-rules.test.ts triggers every refusal and checks it has a
+ * translation here.
+ */
+const REFUSAL_HE: Record<string, string> = {
+  'That person is not on the staff list.': 'האדם הזה לא ברשימת הצוות.',
+  'You cannot delete yourself. Ask another owner.': 'אי אפשר למחוק את עצמך. צריך לבקש מבעלים אחר.',
+  'You cannot change your own role or access. Ask another owner.': 'אי אפשר לשנות את התפקיד או הגישה של עצמך. צריך לבקש מבעלים אחר.',
+  'Only an owner can grant or remove the owner role.': 'רק בעלים יכול לתת או להוריד תפקיד בעלים.',
+  'This is the last active owner. Make someone else owner first.': 'זה הבעלים הפעיל האחרון. קודם צריך למנות מישהו אחר לבעלים.',
+  'Only an owner can invite another owner.': 'רק בעלים יכול להזמין בעלים נוסף.',
+  'That email is already on the staff list. Change their role or reactivate them instead.': 'המייל הזה כבר ברשימת הצוות. אפשר לשנות לו תפקיד או להחזיר את הגישה.',
+  'You cannot send a link to yourself from here.': 'אי אפשר לשלוח קישור לעצמך מכאן. בדף הכניסה יש "שכחתי סיסמה".',
+  'Reactivate them first.': 'קודם צריך להחזיר לו את הגישה.',
+  'Only an owner can send an owner a sign-in link.': 'רק בעלים יכול לשלוח קישור כניסה לבעלים.',
+}
+
+export function refusalHe(message: string): string {
+  return REFUSAL_HE[message] ?? message
+}
+
+export const hasRefusalHe = (message: string) => message in REFUSAL_HE

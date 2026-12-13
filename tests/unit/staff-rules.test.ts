@@ -45,3 +45,27 @@ describe('staff rules', () => {
     expect(resetTarget(staff, '')).toBeNull()
   })
 })
+
+describe('staff refusals in Hebrew', () => {
+  it('every refusal the rules can give has a Hebrew sentence', async () => {
+    const { hasRefusalHe } = await import('@/lib/staff/rules')
+    const two = [m('own', 'owner'), m('own2', 'owner', false)]
+    const got = [
+      refuseStaffChange({ id: 'own', role: 'owner' }, staff, { kind: 'role', targetId: 'own', role: 'viewer' }),
+      refuseStaffChange({ id: 'own', role: 'owner' }, staff, { kind: 'delete', targetId: 'own' }),
+      refuseStaffChange({ id: 'own', role: 'owner' }, staff, { kind: 'delete', targetId: 'nobody' }),
+      refuseStaffChange({ id: 'adm', role: 'admin' }, staff, { kind: 'role', targetId: 'ops', role: 'owner' }),
+      refuseStaffChange({ id: 'own2', role: 'owner' }, two, { kind: 'role', targetId: 'own', role: 'admin' }),
+      refuseInvite({ role: 'admin' }, staff, 'new@x.co', 'owner'),
+      refuseInvite({ role: 'owner' }, staff, 'OPS@x.co', 'viewer'),
+      refuseResend({ id: 'own', role: 'owner' }, staff, 'own'),
+      refuseResend({ id: 'own', role: 'owner' }, staff, 'old'),
+      refuseResend({ id: 'adm', role: 'admin' }, staff, 'own'),
+      refuseResend({ id: 'own', role: 'owner' }, staff, 'nobody'),
+    ]
+    for (const msg of got) {
+      expect(msg).not.toBeNull()
+      expect(hasRefusalHe(msg!), msg!).toBe(true)
+    }
+  })
+})

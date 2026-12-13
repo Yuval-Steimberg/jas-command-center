@@ -81,6 +81,27 @@ export type Resolved =
 
 const INTERNAL = /^\/(?!\/)[^\s\\]*$/
 
+/**
+ * English console pages that have a Hebrew page inside the portal (owner,
+ * 2026-12-13: "everything should be in Hebrew, very simple and informative").
+ * A portal button whose address is one of these opens the portal page
+ * instead, so the registry rows (and their shared links) need no migration
+ * and a manager who types the console address gets the Hebrew page too. The
+ * twin must demand the same permission as the console page (portal.test.ts).
+ */
+export const PORTAL_TWIN: Readonly<Record<string, string>> = {
+  '/settings/staff': '/portal/staff',
+  '/integrations': '/portal/systems',
+  '/website/inquiries': '/portal/messages',
+}
+
+/** The portal page for an internal address, or the address itself. A query string is kept. */
+export function portalTwin(path: string): string {
+  const [p, q] = path.split(/\?(.*)/s, 2)
+  const twin = PORTAL_TWIN[p!.replace(/\/+$/, '') || '/']
+  return twin ? (q ? `${twin}?${q}` : twin) : path
+}
+
 /** Turn a stored destination into an address, or say why it cannot be opened. */
 export function resolveDestination(dest: string, apps: AppUrls): Resolved {
   const d = dest.trim()
@@ -103,7 +124,7 @@ export function resolveDestination(dest: string, apps: AppUrls): Resolved {
   if (d.startsWith('/')) {
     // A portal action may not point at another shared portal link (a loop) or outside the site.
     if (!INTERNAL.test(d) || d.startsWith('/portal/a/')) return { ok: false, reason: 'invalid' }
-    return { ok: true, href: d, external: false, app: null }
+    return { ok: true, href: portalTwin(d), external: false, app: null }
   }
   try {
     const url = new URL(d)
