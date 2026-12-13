@@ -95,6 +95,15 @@ export const PORTAL_TWIN: Readonly<Record<string, string>> = {
   '/website/inquiries': '/portal/messages',
   '/website/orders': '/portal/orders',
   '/website': '/portal/website',
+  '/volunteers/calendar': '/portal/attendance',
+  '/volunteers': '/portal/volunteers',
+  '/furniture': '/portal/projects',
+  '/furniture/new': '/portal/projects/new',
+  '/inventory/intake': '/portal/intake',
+  '/crm/new': '/portal/customer-new',
+  '/inventory': '/portal/stock',
+  '/map': '/portal/map',
+  '/gift-cards': '/portal/gift-cards',
 }
 
 /** The portal page for an internal address, or the address itself. A query string is kept. */

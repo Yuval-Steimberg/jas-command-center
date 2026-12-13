@@ -140,9 +140,17 @@ describe('the seeded links', () => {
       expect(resolveDestination(console, APPS)).toMatchObject({ ok: true, href: twin, external: false })
     }
     expect(resolveDestination('/website/inquiries?status=all', APPS)).toMatchObject({ ok: true, href: '/portal/messages?status=all' })
-    expect(resolveDestination('/inventory', APPS)).toMatchObject({ ok: true, href: '/inventory' })
+    expect(resolveDestination('/inventory/new', APPS)).toMatchObject({ ok: true, href: '/inventory/new' })
     const twinned = SEED_ACTIONS.filter((a) => a.destination in PORTAL_TWIN).map((a) => a.id).sort()
-    expect(twinned).toEqual(['inquiries', 'site-orders', 'site-overview', 'staff', 'systems'])
+    expect(twinned).toEqual(['attendance', 'customer-new', 'gift-find', 'inquiries', 'intake', 'inventory-manage', 'map-edit', 'project-new', 'projects', 'site-orders', 'site-overview', 'staff', 'systems', 'volunteers-manage'])
+  })
+
+  it('no seeded button opens the English console: every internal one is Hebrew (portal, shop, schedule) or twinned', () => {
+    for (const a of SEED_ACTIONS) {
+      if (!a.active || !a.destination.startsWith('/')) continue
+      const href = (resolveDestination(a.destination, APPS) as { href: string }).href
+      expect(/^\/(portal|shop|schedule)(\/|$|\?)/.test(href), `${a.id} → ${href}`).toBe(true)
+    }
   })
 
   it('customer links are public addresses, and pass the save rules', () => {

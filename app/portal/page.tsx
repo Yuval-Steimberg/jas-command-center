@@ -15,7 +15,7 @@ import { Frequent } from '@/components/portal/frequent'
 import { TrackedLink } from '@/components/portal/tracked-link'
 import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
-import { seesAttention } from '@/lib/portal/attention-access'
+import { seesOwnerPanels } from '@/lib/portal/attention-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +32,8 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const asRole = searchParams?.as && (ROLES as readonly string[]).includes(searchParams.as) && can(s.user.role, 'portal:manage', s.overrides) ? (searchParams.as as Role) : null
   const role = asRole ?? s.user.role
   const { categories, search, problem } = await portalView(role, asRole ? undefined : s.overrides)
-  const manager = !asRole && can(s.user.role, 'integrations:read', s.overrides) && seesAttention(s.user.email)
+  // "מה מחכה לי היום" and "דורש תשומת לב": the owner only (2026-12-13), decided here so nothing is read for anyone else.
+  const owner = !asRole && seesOwnerPanels(s.user.role)
   // The person's own tools. In a role preview they belong to the previewer, so they are not shown.
   const mine = !asRole
   const inventory = can(s.user.role, 'inventory:read', s.overrides)
@@ -94,19 +95,21 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
       <PortalSearch items={search}>
         {mine ? (
           <div className="mt-5 flex flex-col gap-5">
-            <Suspense fallback={<TodaySkeleton />}>
-              <Today userId={s.user.id} inventory={inventory} />
-            </Suspense>
+            {owner ? (
+              <Suspense fallback={<TodaySkeleton />}>
+                <Today userId={s.user.id} inventory={inventory} role={s.user.role} />
+              </Suspense>
+            ) : null}
             <Suspense fallback={null}>
               <Frequent userId={s.user.id} shown={search} />
             </Suspense>
           </div>
         ) : null}
-        {manager ? (
+        {owner ? (
           <div className="mt-5">
             <Suspense fallback={<AttentionSkeleton />}>
               {/* Handovers are already in "today" above. */}
-              <Attention inventory={false} viewerEmail={s.user.email} />
+              <Attention inventory={false} role={s.user.role} />
             </Suspense>
           </div>
         ) : null}
