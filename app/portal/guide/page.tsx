@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
+import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { AudienceTag } from '@/components/portal/bits'
 import { SharePortalButton, ShareButtons } from '@/components/portal/share'
 
@@ -59,8 +60,8 @@ export default async function GuidePage() {
   const toc = [
     ['home', 'מה יש במסך הראשי'],
     ['today', 'מה מחכה לי היום'],
-    ['scan', 'סריקה'],
-    ['ask', 'לשאול'],
+    ...(PORTAL_FEATURES.scan ? [['scan', 'סריקה'] as const] : []),
+    ...(PORTAL_FEATURES.ask ? [['ask', 'לשאול'] as const] : []),
     ['buttons', 'כפתורים וקטגוריות'],
     ['share', 'שיתוף קישורים'],
     ['install', 'הפורטל כאפליקציה בטלפון'],
@@ -99,7 +100,7 @@ export default async function GuidePage() {
         <Section id="home" icon={LayoutGrid} title="מה יש במסך הראשי">
           <p>מלמעלה למטה:</p>
           <ol>
-            <li><B>סריקה</B> ו<B>לשאול</B>: שני הכפתורים הגדולים. מוסבר בהמשך.</li>
+            {PORTAL_FEATURES.scan && PORTAL_FEATURES.ask ? <li><B>סריקה</B> ו<B>לשאול</B>: שני הכפתורים הגדולים. מוסבר בהמשך.</li> : null}
             <li><B>חיפוש</B>: כותבים מה רוצים לעשות (למשל &quot;מכירה&quot; או &quot;מתנדבים&quot;) והכפתור המתאים מופיע מיד.</li>
             <li><B>מה מחכה לי היום</B>: מה צריך לטפל בו עכשיו.</li>
             <li><B>השימושים שלך</B>: הכפתורים שאתם פותחים הכי הרבה, ראשונים.</li>
@@ -120,6 +121,7 @@ export default async function GuidePage() {
           <Tip>כשהכול מטופל כתוב &quot;אין כרגע משהו שמחכה לך&quot;. אם כתוב &quot;לא הצלחנו לבדוק עכשיו&quot;, זה לא אומר שאין כלום: כדאי להציץ במסך עצמו.</Tip>
         </Section>
 
+        {PORTAL_FEATURES.scan ? (
         <Section id="scan" icon={ScanLine} title="סריקה">
           <p>כפתור אחד לכל קוד בחנות:</p>
           <ul>
@@ -133,7 +135,9 @@ export default async function GuidePage() {
           </ol>
           <Tip>באייפון המצלמה קוראת את הריבוע (QR) בלבד. את הפס של הברקוד אפשר להקליד בשדה שמתחת, או לסרוק עם סורק שמחובר למחשב. למערכת השוברים צריך להיות מחוברים עם המשתמש שלכם שם.</Tip>
         </Section>
+        ) : null}
 
+        {PORTAL_FEATURES.ask ? (
         <Section id="ask" icon={MessageCircleQuestion} title="לשאול">
           <p>שואלים שאלה רגילה, בעברית, והתשובה מגיעה מהמערכות עצמן. למשל:</p>
           <ul>
@@ -149,6 +153,7 @@ export default async function GuidePage() {
           </p>
           <Tip>כאן רק שואלים. שינויים (מכירה, שמירה, עדכון) עושים במסכים עצמם. התשובות מבוססות רק על מה שמותר לכם לראות.</Tip>
         </Section>
+        ) : null}
 
         <Section id="buttons" icon={Star} title="כפתורים וקטגוריות">
           <p>בטלפון, לוחצים על קטגוריה ורואים את הכפתורים שלה. במחשב הכפתורים הנפוצים מופיעים כבר על הכרטיס.</p>
