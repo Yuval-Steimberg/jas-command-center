@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { anthropicClient, aiErrorCode } from '@/lib/anthropic'
+import { anthropicClient, aiErrorCode, apiErrorDetail, resilientCreate } from '@/lib/anthropic'
 import { requirePermission, type CurrentUser } from '@/lib/auth/session'
 import { allowAttempt } from '@/lib/auth/rate-limit'
 import { audit } from '@/lib/audit/audit'
@@ -64,7 +64,7 @@ export async function askChangeAct(raw: unknown): Promise<AskOutcome> {
   const client = anthropicClient({ apiKey, workspaceId, timeout: 55_000 })
   const question = turns[turns.length - 1]!.text.slice(0, 500)
   try {
-    const out = await runChangeChat(turns, data, appUrls(), { create: (p) => client.beta.messages.create(p), model })
+    const out = await runChangeChat(turns, data, appUrls(), { create: resilientCreate(client), model })
     await audit(user, {
       action: 'portal.chat.ask',
       product: 'portal',
@@ -77,7 +77,7 @@ export async function askChangeAct(raw: unknown): Promise<AskOutcome> {
     })
     return out.ok ? { ok: true, result: out.result, canApply: problem === null } : out
   } catch (e) {
-    await audit(user, { action: 'portal.chat.ask', product: 'portal', target: null, outcome: 'failed', via: 'assistant', detail: { question, error: aiErrorCode(e) } }).catch(() => {})
+    await audit(user, { action: 'portal.chat.ask', product: 'portal', target: null, outcome: 'failed', via: 'assistant', detail: { question, error: aiErrorCode(e), api: apiErrorDetail(e) } }).catch(() => {})
     return { ok: false, message: AI_ERROR[aiErrorCode(e)] }
   }
 }
