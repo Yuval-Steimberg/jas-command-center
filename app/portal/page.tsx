@@ -17,6 +17,7 @@ import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { seesOwnerPanels } from '@/lib/portal/attention-access'
 import { usesDesignAgent } from '@/lib/portal/design-agent-access'
+import { usesSiteChat } from '@/lib/portal/site-chat-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +43,8 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const askable = PORTAL_FEATURES.ask && mine && can(s.user.role, 'assistant:use', s.overrides)
   // סוכן העיצוב: a fixed card, not a registry row, because who sees it is a list of people (design-agent-access.ts)
   const designAgent = !asRole && usesDesignAgent(s.user.email)
+  // שינוי באתר בשיחה: a fixed card for the owner (site-chat-access.ts), like the design agent's.
+  const siteChat = !asRole && usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
   const name = firstName(s.user.name)
 
   return (
@@ -116,7 +119,7 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
             </Suspense>
           </div>
         ) : null}
-        {categories.length || designAgent ? (
+        {categories.length || designAgent || siteChat ? (
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             {categories.map((c) => (
               <li key={c.id} className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
@@ -150,6 +153,18 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
                 </ul>
               </li>
             ))}
+            {siteChat ? (
+              <li className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
+                <Link href="/portal/website/chat" className="group flex min-h-28 flex-col gap-3 rounded-lg p-4 hover:bg-sunken sm:min-h-0 sm:flex-row sm:items-center">
+                  <CategoryIcon icon="website" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-bold leading-tight text-ink">שינוי באתר בשיחה</span>
+                    <span className="mt-1 block text-xs text-muted sm:text-sm">אומרים מה לשנות, Claude מכין, אתם מאשרים</span>
+                  </span>
+                  <ChevronLeft aria-hidden className="hidden size-5 shrink-0 text-muted sm:block" />
+                </Link>
+              </li>
+            ) : null}
             {designAgent ? (
               <li className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
                 <Link href="/portal/design-agent" className="group flex min-h-28 flex-col gap-3 rounded-lg p-4 hover:bg-sunken sm:min-h-0 sm:flex-row sm:items-center">

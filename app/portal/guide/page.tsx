@@ -1,12 +1,14 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { usesDesignAgent } from '@/lib/portal/design-agent-access'
+import { usesSiteChat } from '@/lib/portal/site-chat-access'
 import {
   ArrowRight,
   BookOpen,
   Copy,
   Eye,
   ExternalLink,
+  Globe,
   HelpCircle,
   KeyRound,
   LayoutGrid,
@@ -62,6 +64,7 @@ export default async function GuidePage() {
   // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
   const today = seesOwnerPanels(s.user.role)
   const designAgent = usesDesignAgent(s.user.email)
+  const siteChat = usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
 
   const toc = [
     ['home', 'מה יש במסך הראשי'],
@@ -73,6 +76,7 @@ export default async function GuidePage() {
     ['install', 'הפורטל כאפליקציה בטלפון'],
     ['faceid', 'כניסה עם Face ID'],
     ['forgot', 'שכחתי סיסמה'],
+    ...(siteChat ? [['site-chat', 'שינוי באתר בשיחה'] as const] : []),
     ...(designAgent ? [['design-agent', 'סוכן העיצוב'] as const] : []),
     ...(manager ? [['manage', 'למנהלת הפורטל']] : []),
     ['help', 'כשמשהו לא עובד'],
@@ -247,6 +251,18 @@ export default async function GuidePage() {
           </ol>
           <Tip>המייל לא הגיע? בודקים בספאם. הקישור טוב לפעם אחת; אם פג תוקפו, מבקשים חדש באותה דרך. ועדיין לא? מנהלת הפורטל שולחת קישור חדש ממסך צוות והרשאות.</Tip>
         </Section>
+
+        {siteChat ? (
+          <Section id="site-chat" icon={Globe} title="שינוי באתר בשיחה">
+            <p>הכרטיס <B>שינוי באתר בשיחה</B> במסך הראשי (וגם בעמוד <B>מה קורה באתר</B>) משנה טקסטים באתר JAS בלי להיכנס לפאנל הניהול של האתר. הוא מופיע רק לבעלים.</p>
+            <ol>
+              <li>כותבים, מקליטים או מצרפים צילום מסך מהאתר, ואומרים מה לשנות. למשל: להוסיף סדנה, לתקן טעות בעמוד עלינו, להסתיר את החנות.</li>
+              <li>Claude מראה כל שינוי ככרטיס: מה כתוב עכשיו ומה יהיה כתוב. לוחצים <B>אישור ופרסום</B>, והשינוי באתר מיד. <B>לא, תודה</B> משאיר את האתר כמו שהוא.</li>
+              <li>תמונות, עיצוב וטקסט שכתוב בקוד האתר אי אפשר לשנות כך. Claude כותב בקשה, ו<B>שליחה לצוות הפיתוח</B> שולחת אותה במייל עם השיחה וצילומי המסך.</li>
+            </ol>
+            <Tip>אם מישהו שינה את אותו טקסט בינתיים, הפרסום נעצר ולא דורס את השינוי שלו. מבקשים מ-Claude להכין את השינוי שוב.</Tip>
+          </Section>
+        ) : null}
 
         {designAgent ? (
           <Section id="design-agent" icon={Palette} title="סוכן העיצוב">
