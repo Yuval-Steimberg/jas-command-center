@@ -19,4 +19,15 @@ describe('website admin in Hebrew', () => {
     // Anything unmapped still reaches the person, after a Hebrew lead.
     expect(he('Something new')).toBe('לא נשמר. Something new')
   })
+
+  it('tells apart the website\'s refusals that share words', () => {
+    const he = (m: string) => failHe(m, 'לא נשמר.', WEBSITE_ERRORS_HE)
+    expect(he('A category with that name already exists')).toBe('כבר יש קטגוריה בשם הזה.')
+    expect(he('The code SUMMER10 already exists')).toContain('כבר יש קוד כזה')
+    expect(he('Another post already uses the address /blog/x')).toBe('הכתובת הזו כבר תפוסה. בחרו כתובת אחרת.')
+    expect(he('This campaign was already sent (or is sending). Check the history.')).toContain('כבר נשלח')
+    expect(he('That subscriber is already gone')).toBe('הנרשם כבר הוסר.')
+    expect(he('The price must be an amount in shekels, like 120 or 89.90.')).toContain('מחיר כותבים כמספר')
+    expect(he('Other records still point at this product. Unpublish it instead.')).toContain('להסתיר אותו')
+  })
 })

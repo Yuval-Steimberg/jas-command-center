@@ -1,7 +1,9 @@
-import { Search } from 'lucide-react'
-import { listWebsiteProducts } from '@/lib/integrations/website/manage'
+import Link from 'next/link'
+import { Plus, Search } from 'lucide-react'
+import { getWebsiteProductMeta, listWebsiteProducts } from '@/lib/integrations/website/manage'
 import { requireWebsiteOwner } from '@/lib/portal/website-owner'
-import { PortalPage, Notice, sourceProblemHe, card, fieldCls, pillQuiet } from '@/components/portal/page-shell'
+import { PortalPage, Notice, sourceProblemHe, card, fieldCls, pillPrimary, pillQuiet } from '@/components/portal/page-shell'
+import { CategoryAndStockSettings } from './categories'
 import { FieldHe, HeForm } from '@/components/portal/he-form'
 import { updateProductHe } from '../manage-actions'
 
@@ -16,13 +18,16 @@ const ils = (v: number | null) => (v == null ? '—' : `₪${v.toLocaleString('h
  * Stock is deliberately not here: it follows the inventory and the shop
  * counter, and a hand change on the website opens a mismatch task.
  */
-export default async function PortalProductsPage({ searchParams }: { searchParams?: { q?: string } }) {
+export default async function PortalProductsPage({ searchParams }: { searchParams?: { q?: string; deleted?: string } }) {
   await requireWebsiteOwner()
   const q = (searchParams?.q ?? '').trim().slice(0, 80)
-  const r = await listWebsiteProducts(q)
+  const [r, meta] = await Promise.all([listWebsiteProducts(q), getWebsiteProductMeta()])
 
   return (
-    <PortalPage title="מוצרים בחנות באתר" back={{ href: '/portal/website', label: 'חזרה לאתר JAS' }} intro="שינוי מחיר, מחיר לפני הנחה, ומוצר מומלץ בדף הבית. הכמות במלאי מתעדכנת לבד מהמלאי ומהקופה.">
+    <PortalPage title="מוצרים בחנות באתר" back={{ href: '/portal/website', label: 'חזרה לאתר JAS' }} intro="שינוי מהיר של מחיר ומומלץ, או עריכה מלאה של מוצר. הכמות במלאי מתעדכנת לבד מהמלאי ומהקופה."
+      actions={<Link href="/portal/website/products/new" className={pillPrimary}><Plus aria-hidden className="size-4" /> מוצר חדש</Link>}
+    >
+      {searchParams?.deleted ? <Notice tone="info">המוצר נמחק מהחנות.</Notice> : null}
       <form role="search" className="flex gap-2">
         <label htmlFor="q" className="sr-only">חיפוש מוצר</label>
         <input id="q" name="q" defaultValue={q} placeholder="חיפוש לפי שם" className={fieldCls} />
@@ -80,11 +85,16 @@ export default async function PortalProductsPage({ searchParams }: { searchParam
                     ) : null}
                   </HeForm>
                 </details>
+                <Link href={`/portal/website/products/${p.id}`} className="inline-flex min-h-11 items-center text-sm font-medium text-forest underline-offset-4 hover:underline">עריכה מלאה: תמונות, תיאור, קטגוריה</Link>
               </li>
             )
           })}
         </ul>
       )}
+      <details className={card}>
+        <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-bold text-ink">קטגוריות ומלאי נמוך</summary>
+        <div className="mt-2">{meta.state === 'ok' ? <CategoryAndStockSettings threshold={meta.data.lowStockThreshold} /> : <Notice>{sourceProblemHe(meta.state, 'הקטגוריות מהאתר')}</Notice>}</div>
+      </details>
     </PortalPage>
   )
 }

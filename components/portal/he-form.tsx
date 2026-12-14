@@ -101,3 +101,5 @@ export function FieldHe({ label, hint, wide, children }: { label: string; hint?:
     </label>
   )
 }
+
+export { Submit as HeSubmit }

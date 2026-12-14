@@ -6,18 +6,19 @@ import { orderSections, sectionHe } from '@/lib/portal/website-admin-he'
 import { cn } from '@/lib/cn'
 import { PortalPage, Notice, sourceProblemHe, card, areaCls, fieldCls } from '@/components/portal/page-shell'
 import { HeForm } from '@/components/portal/he-form'
+import { ListFieldHe, MediaFieldHe } from '@/components/portal/website-forms'
 import { setTextHe } from '../manage-actions'
 
 export const dynamic = 'force-dynamic'
 
-/** Edited on their own pages (hours) or through the console (partner logos). */
+/** Edited on their own pages (hours, partner logos). */
 const ELSEWHERE = new Set<string>([...SHOP_HOURS_KEYS, PARTNERS_KEY])
 
 /**
  * טקסטים באתר (the website manager's תוכן האתר tab), in Hebrew, one page of
- * the site at a time. Plain texts are edited here; lists (menu, team,
- * workshops) change through the chat one item at a time, and photos and
- * videos through the development team, as on the website's own screens.
+ * the site at a time: texts, lists (menu, team, workshops: add, remove,
+ * reorder) and photos (uploaded from the phone), as on the website manager's
+ * own content tab.
  * Each save is the console's setContentAction: validated by the website and
  * refused if someone saved the same text since the page loaded.
  */
@@ -30,7 +31,7 @@ export default async function PortalTextsPage({ searchParams }: { searchParams?:
   const items = r.state === 'ok' ? r.data.items.filter((i) => i.section === section && !ELSEWHERE.has(i.key)).sort((a, b) => a.sort_order - b.sort_order) : []
 
   return (
-    <PortalPage title="טקסטים באתר" back={{ href: '/portal/website', label: 'חזרה לאתר JAS' }} intro="בוחרים עמוד, משנים טקסט ושומרים. השינוי מופיע באתר מיד.">
+    <PortalPage title="טקסטים ותמונות באתר" back={{ href: '/portal/website', label: 'חזרה לאתר JAS' }} intro="בוחרים עמוד, משנים טקסט, רשימה או תמונה ושומרים. השינוי מופיע באתר מיד.">
       <Link href="/portal/website/chat" className={cn(card, 'flex min-h-14 items-center gap-3 hover:bg-sunken')}>
         <MessageSquareText aria-hidden className="size-5 shrink-0 text-forest" strokeWidth={1.75} />
         <span className="text-sm text-ink">לא בטוחים איפה הטקסט? אפשר פשוט לכתוב ל-Claude מה לשנות, או לצרף צילום מסך.</span>
@@ -60,33 +61,8 @@ export default async function PortalTextsPage({ searchParams }: { searchParams?:
 }
 
 function TextItem({ item: i }: { item: WebsiteContentItem }) {
-  if (i.list) {
-    let rows: Record<string, string>[] = []
-    try {
-      const parsed = JSON.parse(i.value)
-      if (Array.isArray(parsed)) rows = parsed
-    } catch {
-      /* shown as empty */
-    }
-    return (
-      <div>
-        <p className="font-bold text-ink" dir="auto">{i.label}</p>
-        <ol className="mt-1 list-decimal ps-5 text-sm text-ink" dir="auto">
-          {rows.map((row, n) => <li key={n}>{Object.values(row).filter(Boolean).slice(0, 2).join(' · ')}</li>)}
-        </ol>
-        <p className="mt-2 text-sm text-muted">רשימה משנים פריט אחר פריט, ב<Link href="/portal/website/chat" className="underline underline-offset-4">שינוי באתר בשיחה</Link>.</p>
-      </div>
-    )
-  }
-  if (i.type === 'image' || i.type === 'video') {
-    return (
-      <div>
-        <p className="font-bold text-ink" dir="auto">{i.label}</p>
-        <p className="mt-1 break-all text-sm text-muted" dir="ltr" style={{ textAlign: 'right' }}>{i.value || '—'}</p>
-        <p className="mt-1 text-sm text-muted">{i.type === 'image' ? 'תמונה' : 'סרטון'} מחליפים דרך צוות הפיתוח (בשינוי באתר בשיחה, Claude מכין את הבקשה).</p>
-      </div>
-    )
-  }
+  if (i.list) return <ListFieldHe item={{ key: i.key, label: i.label, value: i.value, updatedAt: i.updated_at, list: i.list }} />
+  if (i.type === 'image' || i.type === 'video') return <MediaFieldHe item={{ key: i.key, label: i.label, type: i.type, value: i.value, updatedAt: i.updated_at }} />
   const id = `t-${i.key}`
   return (
     <HeForm action={setTextHe} hidden={{ key: i.key, was: i.value, expectUpdatedAt: i.updated_at ?? '' }} label="שמירה באתר">

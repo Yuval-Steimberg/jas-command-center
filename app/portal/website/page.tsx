@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, BadgePercent, Clock, ExternalLink, MessageSquareText, Package, PenLine, Star } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgePercent, Clock, ExternalLink, Handshake, Mail, MessageSquareText, Newspaper, Package, PenLine, Star } from 'lucide-react'
 import { getSession, requirePageAccess } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { getWebsiteSnapshot } from '@/lib/integrations/website/adapter'
@@ -20,10 +20,13 @@ const card = 'rounded-lg border border-line bg-surface p-4'
 /** The website manager's screens, in Hebrew, for the owner (2026-12-14). */
 const ADMIN = [
   ['/portal/website/chat', 'שינוי באתר בשיחה', 'כתבו או צלמו מה לשנות. Claude מכין, אתם מאשרים.', MessageSquareText],
-  ['/portal/website/texts', 'טקסטים באתר', 'כל הטקסטים, עמוד אחרי עמוד', PenLine],
-  ['/portal/website/products', 'מוצרים בחנות', 'מחיר, מחיר לפני הנחה, מומלץ', Package],
+  ['/portal/website/texts', 'טקסטים ותמונות', 'כל הטקסטים, הרשימות והתמונות, עמוד אחרי עמוד', PenLine],
+  ['/portal/website/products', 'מוצרים בחנות', 'מוצר חדש, מחיר, תמונות, קטגוריות', Package],
   ['/portal/website/reviews', 'ביקורות', 'אישור, הסתרה ותשובה', Star],
+  ['/portal/website/blog', 'הבלוג', 'כתבה חדשה, עריכה ופרסום', Newspaper],
+  ['/portal/website/newsletter', 'דיוור במייל', 'שליחה לנרשמים והיסטוריה', Mail],
   ['/portal/website/discounts', 'קודי הנחה', 'הוספה, עריכה וכיבוי', BadgePercent],
+  ['/portal/website/partners', 'שותפים', 'הלוגואים בדף הבית', Handshake],
   ['/portal/website/hours', 'שעות תשלום באתר', 'מתי אפשר לשלם בחנות באתר', Clock],
 ] as const
 
