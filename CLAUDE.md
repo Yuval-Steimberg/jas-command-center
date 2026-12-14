@@ -65,6 +65,9 @@ Website writes (`lib/integrations/website/manage.ts`, pages `/website/orders`, `
 - Messages (`/website/inquiries`): the site's contact/volunteer/donation forms (`site_inquiries`, website PR #33; the
   forms used to fake "sent"). `website:read_pii` to see, `website:operate` to mark handled.
 - The owner decided (2026-10-22) to RETIRE the website's /manager: build admin features here, not there.
+- Site chat (`/portal/website/chat`, owner role only, `lib/portal/site-chat-access.ts`): the website's own content-assistant via the CC key
+  (`lib/integrations/website/site-chat.ts`, website PR #102). It only proposes; approval = `content-set` with the updated_at read right
+  after the proposal (409 = changed since). Developer requests go through the website's send-change-request email.
 
 Furniture writes (`lib/integrations/furniture/manage.ts`, page `/furniture/[id]`):
 - Direct column updates only for `projects.archived` and one item's `gallery_type` (its trigger derives
