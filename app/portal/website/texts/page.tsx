@@ -96,6 +96,7 @@ function TextItem({ item: i }: { item: WebsiteContentItem }) {
       ) : (
         <input id={id} name="value" defaultValue={i.value} dir="auto" className={fieldCls} />
       )}
+      {i.key === 'announcement_text' ? <p className="text-sm text-muted">שעות הפתיחה בפס הזה נלקחות תמיד מהשעות הקבועות באתר (כמו בתחתית ובגוגל). שינוי שעות עובר לצוות הפיתוח, דרך שינוי באתר בשיחה.</p> : null}
     </HeForm>
   )
 }
