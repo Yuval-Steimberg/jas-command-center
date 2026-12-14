@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ExternalLink, MessageSquareText } from 'lucide-react'
 import { getSession, requirePageAccess } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { getWebsiteSnapshot } from '@/lib/integrations/website/adapter'
@@ -10,6 +10,7 @@ import { formatChange, formatCount, formatPct } from '@/lib/format'
 import { appUrls } from '@/lib/portal/service'
 import { resolveDestination } from '@/lib/portal/model'
 import { cn } from '@/lib/cn'
+import { usesSiteChat } from '@/lib/portal/site-chat-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,7 @@ export default async function PortalWebsitePage() {
   await requirePageAccess('website:read')
   const s = (await getSession())!
   const pii = can(s.user.role, 'website:read_pii', s.overrides)
+  const chat = usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
   const [snap, toPrepare, messages] = await Promise.all([
     getWebsiteSnapshot(resolveRange('7d')),
     listWebsiteOrders('', 'paid'),
@@ -51,6 +53,17 @@ export default async function PortalWebsitePage() {
       </Link>
       <h1 className="text-2xl font-extrabold text-ink">מה קורה באתר</h1>
       <p className="mt-1 text-base text-muted">7 הימים האחרונים, לעומת 7 הימים שלפניהם.</p>
+
+      {chat ? (
+        <Link href="/portal/website/chat" className={cn(card, 'mt-5 flex min-h-14 items-center gap-3 hover:bg-sunken')}>
+          <MessageSquareText aria-hidden className="size-6 shrink-0 text-forest" strokeWidth={1.75} />
+          <span className="flex-1">
+            <span className="block text-base font-bold text-ink">שינוי באתר בשיחה</span>
+            <span className="block text-sm text-muted">כתבו, הקליטו או צלמו מה לשנות. Claude מכין, אתם מאשרים.</span>
+          </span>
+          <ArrowLeft aria-hidden className="size-5 shrink-0 text-muted" />
+        </Link>
+      ) : null}
 
       {snap.state !== 'ok' ? (
         <p role="alert" className="mt-5 rounded-lg border border-warn/30 bg-warn/5 px-4 py-3 text-sm text-warn">

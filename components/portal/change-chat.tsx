@@ -7,6 +7,7 @@ import type { ChatResult, PortalChange } from '@/lib/portal/change-chat'
 import { LIMITS } from '@/lib/portal/change-chat'
 import { cn } from '@/lib/cn'
 import { MicButton } from './mic'
+import { toJpeg } from './jpeg'
 
 type CardState = 'open' | 'applying' | 'done' | 'skipped' | 'failed'
 type DevState = { status: 'open' | 'sending' | 'sent' | 'failed'; message?: string; url?: string | null }
@@ -21,35 +22,6 @@ const primary = `${btn} bg-forest text-cream hover:bg-forest/90`
 const quiet = `${btn} border border-line bg-surface text-ink hover:bg-sunken`
 
 const EXAMPLES = ['לשנות את השם של "רישום מכירה" ל"מכירה בקופה"', 'להעביר את "שוברי מתנה" להיות הקטגוריה הראשונה', 'אני רוצה שהכפתורים יהיו גדולים יותר בטלפון']
-
-/** A screenshot, resized in the browser to a JPEG Claude reads well and the request stays small. */
-async function toJpeg(file: File, max = 1600): Promise<string | null> {
-  if (!file.type.startsWith('image/')) return null
-  const url = URL.createObjectURL(file)
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, bad) => {
-      const i = new Image()
-      i.onload = () => ok(i)
-      i.onerror = bad
-      i.src = url
-    })
-    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(img.naturalWidth * scale)
-    canvas.height = Math.round(img.naturalHeight * scale)
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return null
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    const data = canvas.toDataURL('image/jpeg', 0.85)
-    return data.length <= LIMITS.imageChars ? data : null
-  } catch {
-    return null
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
 
 function ChangeCard({ change, state, message, canApply, onApply, onSkip }: { change: PortalChange; state: CardState; message?: string; canApply: boolean; onApply: () => void; onSkip: () => void }) {
   return (
@@ -161,7 +133,7 @@ export function ChangeChat({ configured }: { configured: boolean }) {
     setImgError(null)
     const room = LIMITS.imagesPerTurn - images.length
     const list = [...files].slice(0, Math.max(0, room))
-    const out = (await Promise.all(list.map((f) => toJpeg(f)))).filter((x): x is string => !!x)
+    const out = (await Promise.all(list.map((f) => toJpeg(f, LIMITS.imageChars)))).filter((x): x is string => !!x)
     if (out.length < list.length) setImgError('חלק מהתמונות לא נקראו. אפשר לנסות צילום מסך אחר.')
     if ([...files].length > room) setImgError(`עד ${LIMITS.imagesPerTurn} תמונות בכל הודעה.`)
     setImages((prev) => [...prev, ...out].slice(0, LIMITS.imagesPerTurn))
