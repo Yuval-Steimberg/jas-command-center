@@ -27,7 +27,7 @@ async function resize(file: File): Promise<Blob> {
  * A button that uploads a photo to the website's storage and hands back its
  * link. Nothing on the site changes until the surrounding form is saved.
  */
-export function ImageUpload({ folder, onUploaded, label = 'Upload photo', multiple = false }: { folder: ImageFolder; onUploaded: (url: string) => void; label?: string; multiple?: boolean }) {
+export function ImageUpload({ folder, onUploaded, label = 'Upload photo', multiple = false, he = false }: { folder: ImageFolder; onUploaded: (url: string) => void; label?: string; multiple?: boolean; /** The team portal's Hebrew pages. */ he?: boolean }) {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -46,7 +46,7 @@ export function ImageUpload({ folder, onUploaded, label = 'Upload photo', multip
         onUploaded(res.url)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(he ? 'התמונה לא הועלתה. נסו תמונה אחרת, או שוב בעוד רגע.' : e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
       if (ref.current) ref.current.value = ''
@@ -55,10 +55,10 @@ export function ImageUpload({ folder, onUploaded, label = 'Upload photo', multip
   return (
     <span className="flex flex-col gap-1">
       <input ref={ref} type="file" accept="image/*" multiple={multiple} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void upload(e.target.files)} />
-      <button type="button" disabled={busy} onClick={() => ref.current?.click()} className="h-10 w-fit rounded-full border border-line px-4 text-sm font-medium hover:bg-sunken disabled:opacity-60">
-        {busy ? 'Uploading…' : label}
+      <button type="button" disabled={busy} onClick={() => ref.current?.click()} className={he ? 'inline-flex h-11 w-fit items-center rounded-full border border-line bg-surface px-5 text-sm font-bold text-ink hover:bg-sunken disabled:opacity-60' : 'h-10 w-fit rounded-full border border-line px-4 text-sm font-medium hover:bg-sunken disabled:opacity-60'}>
+        {busy ? (he ? 'מעלה…' : 'Uploading…') : label}
       </button>
-      {error ? <span role="status" className="text-xs text-bad">{error}</span> : null}
+      {error ? <span role="status" className={he ? 'text-sm text-bad' : 'text-xs text-bad'}>{error}</span> : null}
     </span>
   )
 }

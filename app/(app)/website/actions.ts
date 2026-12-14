@@ -13,6 +13,8 @@ export type ActionState = { ok?: boolean; message?: string }
 const rowId = z.coerce.number().int().positive()
 const fulfilment = z.enum(FULFILMENT)
 const fail = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** The team portal's Hebrew pages send `from=portal`, so a create or delete lands back on the portal's page, not the console's. */
+const base = (form: FormData) => (form.get('from') === 'portal' ? '/portal/website' : '/website')
 
 /**
  * Website writes go through the website's own endpoint, which allows only
@@ -361,9 +363,9 @@ export async function saveBlogPostAction(_prev: ActionState, form: FormData): Pr
     await audit(user, { action, product: 'website', target, outcome: 'failed', detail: { ...detail, error: fail(e) } })
     return { ok: false, message: `Not saved: ${fail(e)}` }
   }
-  revalidatePath('/website/blog')
-  if (!id) redirect(`/website/blog/${saved.id}?created=1`)
-  revalidatePath(`/website/blog/${id}`)
+  revalidatePath(`${base(form)}/blog`)
+  if (!id) redirect(`${base(form)}/blog/${saved.id}?created=1`)
+  revalidatePath(`${base(form)}/blog/${id}`)
   return { ok: true, message: post.published ? 'Saved. It is live on the blog now; the pre-rendered page for search engines updates on the next website deploy.' : 'Saved as a draft (not shown on the site).' }
 }
 
@@ -388,8 +390,8 @@ export async function deleteBlogPostAction(_prev: ActionState, form: FormData): 
     await audit(user, { action: 'website.blog.delete', product: 'website', target, outcome: 'failed', detail: { ...detail, error: fail(e) } })
     return { ok: false, message: `Not deleted: ${fail(e)}` }
   }
-  revalidatePath('/website/blog')
-  redirect('/website/blog?deleted=1')
+  revalidatePath(`${base(form)}/blog`)
+  redirect(`${base(form)}/blog?deleted=1`)
 }
 
 // ── Products (full form) ─────────────────────────────────────────────────────
@@ -466,9 +468,9 @@ export async function saveProductAction(_prev: ActionState, form: FormData): Pro
     await audit(user, { action, product: 'website', target, outcome: 'failed', detail: { ...detail, error: fail(e) } })
     return { ok: false, message: `Not saved: ${fail(e)}` }
   }
-  revalidatePath('/website/products')
-  if (!id) redirect(`/website/products/${saved.id}?created=1`)
-  revalidatePath(`/website/products/${id}`)
+  revalidatePath(`${base(form)}/products`)
+  if (!id) redirect(`${base(form)}/products/${saved.id}?created=1`)
+  revalidatePath(`${base(form)}/products/${id}`)
   return { ok: true, message: saved.published === false ? 'Saved as a draft (not shown in the shop).' : 'Saved. The shop shows it now; the pre-rendered product page updates on the next website deploy.' }
 }
 
@@ -493,8 +495,8 @@ export async function deleteProductAction(_prev: ActionState, form: FormData): P
     await audit(user, { action: 'website.product.delete', product: 'website', target, outcome: 'failed', detail: { ...detail, error: fail(e) } })
     return { ok: false, message: `Not deleted: ${fail(e)}` }
   }
-  revalidatePath('/website/products')
-  redirect('/website/products?deleted=1')
+  revalidatePath(`${base(form)}/products`)
+  redirect(`${base(form)}/products?deleted=1`)
 }
 
 export async function createCategoryAction(_prev: ActionState, form: FormData): Promise<ActionState> {

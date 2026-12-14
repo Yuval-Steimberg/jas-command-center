@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, ExternalLink, MessageSquareText } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BadgePercent, Clock, ExternalLink, Handshake, Mail, MessageSquareText, Newspaper, Package, PenLine, Star } from 'lucide-react'
 import { getSession, requirePageAccess } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { getWebsiteSnapshot } from '@/lib/integrations/website/adapter'
@@ -16,6 +16,19 @@ export const dynamic = 'force-dynamic'
 
 const ils = (v: number) => formatAgorot(shekelsToAgorot(v), { whole: true })
 const card = 'rounded-lg border border-line bg-surface p-4'
+
+/** The website manager's screens, in Hebrew, for the owner (2026-12-14). */
+const ADMIN = [
+  ['/portal/website/chat', 'שינוי באתר בשיחה', 'כתבו או צלמו מה לשנות. Claude מכין, אתם מאשרים.', MessageSquareText],
+  ['/portal/website/texts', 'טקסטים ותמונות', 'כל הטקסטים, הרשימות והתמונות, עמוד אחרי עמוד', PenLine],
+  ['/portal/website/products', 'מוצרים בחנות', 'מוצר חדש, מחיר, תמונות, קטגוריות', Package],
+  ['/portal/website/reviews', 'ביקורות', 'אישור, הסתרה ותשובה', Star],
+  ['/portal/website/blog', 'הבלוג', 'כתבה חדשה, עריכה ופרסום', Newspaper],
+  ['/portal/website/newsletter', 'דיוור במייל', 'שליחה לנרשמים והיסטוריה', Mail],
+  ['/portal/website/discounts', 'קודי הנחה', 'הוספה, עריכה וכיבוי', BadgePercent],
+  ['/portal/website/partners', 'שותפים', 'הלוגואים בדף הבית', Handshake],
+  ['/portal/website/hours', 'שעות תשלום באתר', 'מתי אפשר לשלם בחנות באתר', Clock],
+] as const
 
 type K = { value: number | null; change: number | null; status: string; previousStatus: string }
 const NUMBERS: [string, 'revenue' | 'orders' | 'visitors' | 'conversionRate', (n: number) => string, string][] = [
@@ -55,14 +68,23 @@ export default async function PortalWebsitePage() {
       <p className="mt-1 text-base text-muted">7 הימים האחרונים, לעומת 7 הימים שלפניהם.</p>
 
       {chat ? (
-        <Link href="/portal/website/chat" className={cn(card, 'mt-5 flex min-h-14 items-center gap-3 hover:bg-sunken')}>
-          <MessageSquareText aria-hidden className="size-6 shrink-0 text-forest" strokeWidth={1.75} />
-          <span className="flex-1">
-            <span className="block text-base font-bold text-ink">שינוי באתר בשיחה</span>
-            <span className="block text-sm text-muted">כתבו, הקליטו או צלמו מה לשנות. Claude מכין, אתם מאשרים.</span>
-          </span>
-          <ArrowLeft aria-hidden className="size-5 shrink-0 text-muted" />
-        </Link>
+        <>
+          <h2 className="mt-6 text-lg font-bold text-ink">ניהול האתר</h2>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {ADMIN.map(([href, title, sub, Icon]) => (
+              <li key={href}>
+                <Link href={href} className={cn(card, 'flex h-full min-h-14 items-center gap-3 hover:bg-sunken')}>
+                  <Icon aria-hidden className="size-6 shrink-0 text-forest" strokeWidth={1.75} />
+                  <span className="flex-1">
+                    <span className="block text-base font-bold text-ink">{title}</span>
+                    <span className="block text-sm text-muted">{sub}</span>
+                  </span>
+                  <ArrowLeft aria-hidden className="size-5 shrink-0 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
 
       {snap.state !== 'ok' ? (

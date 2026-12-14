@@ -68,6 +68,12 @@ Website writes (`lib/integrations/website/manage.ts`, pages `/website/orders`, `
 - Site chat (`/portal/website/chat`, owner role only, `lib/portal/site-chat-access.ts`): the website's own content-assistant via the CC key
   (`lib/integrations/website/site-chat.ts`, website PR #102). It only proposes; approval = `content-set` with the updated_at read right
   after the proposal (409 = changed since). Developer requests go through the website's send-change-request email.
+- Portal website admin (`/portal/website/*`, owner role only via `requireWebsiteOwner`): Hebrew pages for texts + lists + photos, products
+  (quick edit, full form, categories, low stock), reviews, blog, newsletter, discounts, partners, hours. Every write is the console's own
+  action wrapped in `app/portal/website/manage-actions.ts` (`asOwner` + Hebrew answer via `WEBSITE_ERRORS_HE`); the forms are
+  `components/portal/website-forms.tsx`. A create/delete that redirects sends `from=portal` so it lands on the portal page. Stock is typed
+  only when CREATING a product (after that it follows inventory). The site's top bar shows the fixed hours in the website's site.ts whatever
+  `announcement_text` says (website #103): hours are a developer request, never a text edit.
 
 Furniture writes (`lib/integrations/furniture/manage.ts`, page `/furniture/[id]`):
 - Direct column updates only for `projects.archived` and one item's `gallery_type` (its trigger derives
