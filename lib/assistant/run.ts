@@ -1,5 +1,6 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
+import { apiErrorDetail } from '@/lib/anthropic'
 import { z } from 'zod'
 import { toolDefinitions, toolsFor, type AssistantTool, type ToolContext } from './tools'
 import type { Proposal } from './proposals'
@@ -180,7 +181,7 @@ export async function ask(question: string, history: Turn[], deps: AskDeps): Pro
       })
     } catch (e) {
       const message = describeApiError(e)
-      await finish('failed', { round, error: message })
+      await finish('failed', { round, error: message, api: apiErrorDetail(e) })
       return { ok: false, message }
     }
     usage.in += res.usage.input_tokens

@@ -1,6 +1,6 @@
 'use server'
 
-import { anthropicClient } from '@/lib/anthropic'
+import { anthropicClient, resilientCreate } from '@/lib/anthropic'
 import { z } from 'zod'
 import { getSession, requirePermission } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
@@ -39,7 +39,7 @@ export async function askAction(raw: { question: string; history: unknown }): Pr
   const client = anthropicClient({ apiKey, workspaceId, timeout: 40_000 })
   try {
     return await ask(parsed.data.question, parsed.data.history, {
-      create: (params) => client.beta.messages.create(params),
+      create: resilientCreate(client),
       model,
       today: israelDate(),
       ctx: { can: (p) => can(session.user.role, p, session.overrides) },

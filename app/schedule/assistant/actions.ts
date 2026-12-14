@@ -1,7 +1,7 @@
 'use server'
 
 import { z } from 'zod'
-import { anthropicClient } from '@/lib/anthropic'
+import { anthropicClient, resilientCreate } from '@/lib/anthropic'
 import { allowAttempt } from '@/lib/auth/rate-limit'
 import { audit } from '@/lib/audit/audit'
 import { env } from '@/lib/env'
@@ -27,7 +27,7 @@ export async function askScheduleAction(raw: { question: string; history: unknow
   const client = anthropicClient({ apiKey, workspaceId, timeout: 40_000 })
   try {
     return await askSchedule(parsed.data.question, parsed.data.history, {
-      create: (params) => client.beta.messages.create(params),
+      create: resilientCreate(client),
       model,
       store: s.store,
       locationId: s.location.id,

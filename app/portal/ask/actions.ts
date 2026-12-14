@@ -1,6 +1,6 @@
 'use server'
 
-import { anthropicClient, aiErrorCode } from '@/lib/anthropic'
+import { anthropicClient, aiErrorCode, resilientCreate } from '@/lib/anthropic'
 import { z } from 'zod'
 import { getSession, requirePermission } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
@@ -46,7 +46,7 @@ export async function portalAskAct(raw: { question: string; history: unknown }):
   const client = anthropicClient({ apiKey, workspaceId, timeout: 40_000 })
   try {
     const res = await ask(parsed.data.question, parsed.data.history, {
-      create: (params) => client.beta.messages.create(params),
+      create: resilientCreate(client),
       model,
       today: israelDate(),
       readOnly: true,

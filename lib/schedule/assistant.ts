@@ -1,5 +1,6 @@
 import 'server-only'
 import Anthropic from '@anthropic-ai/sdk'
+import { apiErrorDetail } from '@/lib/anthropic'
 import { z } from 'zod'
 import { buildDay, buildRange, isDate, matchVolunteers, plusDays, regularOn, weekdayOf, WEEKDAY_EN, WEEKDAY_HE, dayLabelHe, type DayView, type ScheduleData, type SchedVolunteer } from '@/lib/volunteers/schedule'
 import type { ScheduleStore } from '@/lib/volunteers/schedule-store'
@@ -371,7 +372,7 @@ export async function askSchedule(question: string, history: Turn[], deps: Sched
       })
     } catch (e) {
       const message = describeApiError(e)
-      await finish('failed', { round, error: message })
+      await finish('failed', { round, error: message, api: apiErrorDetail(e) })
       return { ok: false, message: heApiError(e) }
     }
     messages.push({ role: 'assistant', content: res.content })
