@@ -16,10 +16,10 @@ const PAGES = [
   '/portal/c/gift-cards', '/portal/manage', '/portal/staff', '/portal/systems', '/portal/messages', '/portal/orders', '/portal/website', '/portal/website/chat', '/portal/website/texts', '/portal/website/products', '/portal/website/reviews', '/portal/website/discounts', '/portal/website/hours', '/portal/website/blog', '/portal/website/blog/new', '/portal/website/products/new', '/portal/website/newsletter', '/portal/website/partners', '/portal/design-agent', '/portal/projects', '/portal/projects/new', '/portal/intake', '/portal/customer-new', '/portal/stock', '/portal/map', '/portal/map?edit=new', '/portal/gift-cards', '/portal/gift-cards?q=1234', '/portal/volunteers', '/portal/attendance', '/portal/change', '/portal/scan', '/portal/ask', '/portal/guide', '/portal/face-id', '/login/forgot', '/login/set-password', '/portal/a/item-search', '/portal/a/no-such-link', '/guide', '/notifications', '/search?q=test', '/analytics', '/reports', '/assistant', '/integrations',
   '/website', '/website/orders', '/website/products', '/website/content', '/website/reviews', '/website/blog', '/website/marketing', '/website/inquiries',
   '/gift-cards', '/furniture', '/furniture/new', '/design-agent', '/map',
-  '/crm', '/crm/new', '/crm/pipeline', '/inventory', '/inventory/new', '/inventory/intake', '/inventory/website', '/inventory/online', '/inventory/locations', '/inventory/scan', '/inventory/labels', '/sales', '/sales/new', '/deliveries', '/tasks', '/suppliers', '/suppliers/orders/new',
+  '/crm', '/crm/new', '/crm/pipeline', '/inventory', '/inventory?renewal=1&renewal=none', '/inventory/new', '/inventory/intake', '/inventory/website', '/inventory/online', '/inventory/locations', '/inventory/scan', '/inventory/labels', '/sales', '/sales/new', '/deliveries', '/tasks', '/suppliers', '/suppliers/orders/new',
   '/volunteers', '/volunteers/activities', '/volunteers/activities/new', '/volunteers/calendar', '/volunteers/calendar?view=month', '/volunteers/people', '/volunteers/reports',
   '/settings', '/settings/staff', '/settings/notifications',
-  '/shop', '/shop/sell', '/shop/new', '/shop/scan', '/shop/items', '/shop/sales', '/shop/deliveries', '/shop/labels',
+  '/shop', '/shop/sell', '/shop/new', '/shop/scan', '/shop/items', '/shop/items?renewal=1,2', '/shop/sales', '/shop/deliveries', '/shop/labels',
   '/schedule', '/schedule/team', '/schedule/remind', '/schedule/assistant', '/schedule/day/00000000-0000-4000-8000-00000000b002/2026-11-10',
 ]
 

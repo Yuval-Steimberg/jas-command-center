@@ -1,6 +1,8 @@
 import 'server-only'
 import type { DuplicateCandidate } from '../inventory/duplicates'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { matchesRenewal } from '@/lib/inventory/renewal'
+import type { RenewalLevel } from './types'
 import { ConflictError, OpsSetupError, type OpsStore } from './store'
 import type { Contact, Deal, Delivery, Interaction, Item, Location, Movement, Task } from './types'
 
@@ -93,6 +95,11 @@ export function supabaseOpsStore(db: SupabaseClient): OpsStore {
           if (f.reservedFor) q = q.eq('reserved_for', f.reservedFor)
           if (f.createdSince) q = q.gte('created_at', f.createdSince)
           if (f.websiteWanted) q = q.eq('website_wanted', true)
+          if (f.renewalLevels?.length) {
+            const levels = f.renewalLevels.filter((l): l is RenewalLevel => l !== 'none')
+            if (!f.renewalLevels.includes('none')) q = q.in('renewal_level', levels)
+            else q = q.or(levels.length ? `renewal_level.is.null,renewal_level.in.(${levels.join(',')})` : 'renewal_level.is.null')
+          }
           if (t) {
             const w = t.split(' ').sort((a, b) => b.length - a.length)[0]!
             q = q.or(`sku.ilike.%${w}%,title.ilike.%${w}%,description.ilike.%${w}%,category.ilike.%${w}%,furniture_project_name.ilike.%${w}%,material.ilike.%${w}%${withColors ? `,colors.ilike.%${w}%` : ''}`)
@@ -103,7 +110,9 @@ export function supabaseOpsStore(db: SupabaseClient): OpsStore {
       const rows = t ? await query(true).catch((e: unknown) => (e instanceof OpsSetupError ? query(false) : Promise.reject(e))) : await query(false)
       // The database narrowed by the longest word; every word must still match.
       const words = t.toLowerCase().split(' ').filter(Boolean)
-      return words.length ? rows.filter((i) => words.every((w) => [i.sku, i.title, i.description, i.category, i.furnitureProjectName, i.colors, i.material].some((v) => v?.toLowerCase().includes(w)))) : rows
+      // Each `or` is its own filter (PostgREST ANDs them); the renewal check is repeated here so a combined search can never widen the list.
+      const kept = f.renewalLevels?.length ? rows.filter((i) => matchesRenewal(i.renewalLevel, f.renewalLevels)) : rows
+      return words.length ? kept.filter((i) => words.every((w) => [i.sku, i.title, i.description, i.category, i.furnitureProjectName, i.colors, i.material].some((v) => v?.toLowerCase().includes(w)))) : kept
     },
     async getItem(id) {
       const r = await many<Item>(db.from('cc_inventory_items').select('*').eq('id', id).limit(1))

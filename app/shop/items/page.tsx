@@ -11,18 +11,20 @@ import { ITEM_STATUSES, type ItemStatus } from '@/lib/ops/types'
 import { formatAgorot } from '@/lib/money'
 import { ShopItemSearch, type StatusOption } from '@/components/shop/item-search'
 import { Thumb } from '@/components/shop/bits'
+import { parseRenewalFilter, renewalLabel } from '@/lib/inventory/renewal'
 
 export const dynamic = 'force-dynamic'
 
 /** "In stock" is the one definition the home screen and analytics use: on the shelf or on the website (held items are their own filter). */
 const IN_STOCK = AVAILABLE
 
-export default async function ShopItemsPage({ searchParams }: { searchParams: { q?: string; s?: string } }) {
+export default async function ShopItemsPage({ searchParams }: { searchParams: { q?: string; s?: string; renewal?: string | string[] } }) {
   const session = (await getSession())!
   const q = (searchParams.q ?? '').trim().slice(0, 100)
   const s = searchParams.s === 'all' || (ITEM_STATUSES as readonly string[]).includes(searchParams.s ?? '') ? searchParams.s! : 'stock'
+  const renewal = parseRenewalFilter(searchParams.renewal)
   const statuses = s === 'stock' ? [...IN_STOCK] : s === 'all' ? undefined : [s as ItemStatus]
-  const [res, snap] = await Promise.all([loadOps(() => getOpsStore().listItems({ q: q || undefined, statuses, limit: 300 })), getOpsSnapshot()])
+  const [res, snap] = await Promise.all([loadOps(() => getOpsStore().listItems({ q: q || undefined, statuses, renewalLevels: renewal, limit: 300 })), getOpsSnapshot()])
   // Counts come from the same snapshot the home screen uses, so the two never disagree.
   const by = snap.state === 'ok' ? snap.data.items.byStatus : null
   const total = by ? Object.values(by).reduce((a, b) => a + b, 0) : null
@@ -37,9 +39,10 @@ export default async function ShopItemsPage({ searchParams }: { searchParams: { 
         <h1 className="text-2xl font-bold text-ink">מלאי</h1>
         {total != null ? <p className="num text-sm text-muted">{total} פריטים במערכת</p> : null}
       </div>
-      <ShopItemSearch q={q} status={s} options={options} />
+      <ShopItemSearch q={q} status={s} options={options} renewal={renewal} />
+      {renewal.length && res.ok ? <p className="num text-sm text-muted">{res.data.length} פריטים ברמות החידוש שנבחרו</p> : null}
       {!res.ok ? <p role="alert" dir="auto" className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-sm text-bad">{res.message}</p> : res.data.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{q ? <>לא נמצא פריט שמתאים ל־<span dir="auto" className="font-medium text-ink">{q}</span>.{s === 'all' ? '' : ' אפשר לבחור ״הכול״.'}</> : 'אין פריטים כאלה.'}</p>
+        <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">{q ? <>לא נמצא פריט שמתאים ל־<span dir="auto" className="font-medium text-ink">{q}</span>.{s === 'all' ? '' : ' אפשר לבחור ״הכול״.'}</> : renewal.length ? 'אין פריטים ברמות החידוש שנבחרו.' : 'אין פריטים כאלה.'}</p>
       ) : (
         <ul className="grid gap-2 sm:grid-cols-2">
           {res.data.map((i) => (
@@ -48,7 +51,7 @@ export default async function ShopItemsPage({ searchParams }: { searchParams: { 
                 <Thumb src={i.photoUrl} size="lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold text-ink" dir="auto">{i.title}</span>
-                  <span className="block truncate text-xs text-muted"><span dir="ltr">{i.sku}</span>{i.category ? ` · ${i.category}` : ''}{i.quantity > 1 ? ` · ${i.quantity} יח׳` : ''}</span>
+                  <span className="block truncate text-xs text-muted"><span dir="ltr">{i.sku}</span>{i.category ? ` · ${i.category}` : ''}{i.renewalLevel != null ? ` · ${renewalLabel(i.renewalLevel, 'he')}` : ''}{i.quantity > 1 ? ` · ${i.quantity} יח׳` : ''}</span>
                   <span className="mt-1 flex items-center gap-2"><ItemStatusChip status={i.status} lang="he" /></span>
                 </span>
                 <span className="num shrink-0 text-base font-bold text-ink">{i.priceMinor != null ? formatAgorot(i.priceMinor) : <span className="text-xs font-normal text-muted">ללא מחיר</span>}</span>

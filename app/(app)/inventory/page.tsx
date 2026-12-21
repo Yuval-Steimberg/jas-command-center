@@ -16,10 +16,11 @@ import { formatAgorot } from '@/lib/money'
 import { formatCount } from '@/lib/format'
 import { breakdownParams, loadBreakdown } from '@/lib/inventory/breakdown-view'
 import { BreakdownCard } from '@/components/inventory/breakdown-card'
+import { RENEWAL_FILTERS, RENEWAL_LABEL, parseRenewalFilter, renewalFilterParam, renewalLabel } from '@/lib/inventory/renewal'
 
 export const dynamic = 'force-dynamic'
 
-export default async function InventoryPage({ searchParams }: { searchParams?: { q?: string; status?: string; location?: string; view?: string; by?: string; days?: string } }) {
+export default async function InventoryPage({ searchParams }: { searchParams?: { q?: string; status?: string; location?: string; view?: string; by?: string; days?: string; renewal?: string | string[] } }) {
   await requirePageAccess('inventory:read')
   const s = (await getSession())!
   const may = (p: Parameters<typeof can>[1]) => can(s.user.role, p, s.overrides)
@@ -27,6 +28,8 @@ export default async function InventoryPage({ searchParams }: { searchParams?: {
   const status = ITEM_STATUSES.find((x) => x === searchParams?.status)
   const statuses: ItemStatus[] | undefined = status ? [status] : searchParams?.view === 'all' ? undefined : ['in_storage', 'listed', 'reserved', 'sold']
   const location = typeof searchParams?.location === 'string' ? searchParams.location : ''
+  // Several levels at once ("1 and 2"): checkboxes send `renewal` once per tick.
+  const renewal = parseRenewalFilter(searchParams?.renewal)
   const { by, days } = breakdownParams(searchParams)
   // Shop performance (sales per group, asking value) is for managers: a seller can open this page too.
   const reports = may('inventory:reports')
@@ -37,7 +40,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: {
   const res = await loadOps(async () => {
     const store = getOpsStore()
     const [items, locations, groups] = await Promise.all([
-      store.listItems({ statuses, q: q || undefined, locationId: location || undefined, limit: 500 }),
+      store.listItems({ statuses, q: q || undefined, locationId: location || undefined, renewalLevels: renewal, limit: 500 }),
       store.listLocations(),
       loadBreakdown(by, days, { sales: reports }),
     ])
@@ -65,7 +68,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: {
         </div>
       ) : null}
 
-      {res.ok ? <BreakdownCard className="mb-4" view={res.data.groups} path="/inventory" keep={{ q, status: status ?? '', location, view: searchParams?.view === 'all' ? 'all' : '' }} /> : null}
+      {res.ok ? <BreakdownCard className="mb-4" view={res.data.groups} path="/inventory" keep={{ q, status: status ?? '', location, renewal: renewalFilterParam(renewal), view: searchParams?.view === 'all' ? 'all' : '' }} /> : null}
 
       <Card>
         <CardHeader title="Items" meta={res.ok ? `${res.data.items.length} shown${res.data.items.length === 500 ? ' (first 500; narrow the search)' : ''}` : undefined} />
@@ -85,11 +88,22 @@ export default async function InventoryPage({ searchParams }: { searchParams?: {
               </select>
             </label>
             <button className="h-10 rounded-full border border-line px-4 text-sm font-medium hover:bg-sunken">Filter</button>
+            <fieldset className="flex flex-wrap items-center gap-2 sm:col-span-4">
+              <legend className="sr-only">Renewal level</legend>
+              <span aria-hidden className="text-xs text-muted">Renewal level</span>
+              {RENEWAL_FILTERS.map((f) => (
+                <label key={f} className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-line px-3 text-sm has-[:checked]:border-forest has-[:checked]:bg-sage-soft">
+                  <input type="checkbox" name="renewal" value={String(f)} defaultChecked={renewal.includes(f)} className="h-4 w-4 accent-forest" />
+                  {f === 'none' ? 'Not set' : `${f} · ${RENEWAL_LABEL[f]}`}
+                </label>
+              ))}
+              {renewal.length ? <span className="text-xs text-muted">Showing items at any ticked level.</span> : null}
+            </fieldset>
           </form>
           {!res.ok ? (
             <OpsUnavailable message={res.message} />
           ) : !res.data.items.length ? (
-            <p className="text-sm text-muted">{q || status || location ? 'No items match.' : 'No items yet. Take in collected furniture, or add an item by hand.'}</p>
+            <p className="text-sm text-muted">{q || status || location || renewal.length ? 'No items match.' : 'No items yet. Take in collected furniture, or add an item by hand.'}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm">
@@ -101,7 +115,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: {
                     return (
                       <tr key={i.id}>
                         <td className="py-2 pe-3 font-mono text-xs"><Link href={`/inventory/${i.id}`} className={linkCls}>{i.sku}</Link></td>
-                        <td dir="auto" className="max-w-[280px] truncate py-2 pe-3"><Link href={`/inventory/${i.id}`} className={linkCls}>{i.title}</Link>{i.quantity > 1 ? <span className="text-muted"> ×{i.quantity}</span> : null}</td>
+                        <td dir="auto" className="max-w-[280px] truncate py-2 pe-3"><Link href={`/inventory/${i.id}`} className={linkCls}>{i.title}</Link>{i.quantity > 1 ? <span className="text-muted"> ×{i.quantity}</span> : null}{i.renewalLevel != null ? <span className="block text-xs text-muted">{renewalLabel(i.renewalLevel, 'en')}</span> : null}</td>
                         <td className="py-2 pe-3"><ItemStatusChip status={i.status} /></td>
                         <td className="py-2 pe-3 text-muted">{i.locationId ? labels.get(i.locationId) ?? '—' : '—'}</td>
                         <td className="num py-2 pe-3 text-end">{p?.price != null ? formatAgorot(Math.round(p.price * 100)) : i.priceMinor ? formatAgorot(i.priceMinor) : '—'}</td>

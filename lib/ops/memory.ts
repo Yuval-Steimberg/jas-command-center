@@ -3,6 +3,7 @@ import type { Contact, Deal, Delivery, Interaction, Item, Location, Movement, Ta
 import type { PurchaseOrder, Receipt } from '@/lib/suppliers/model'
 import type { Sale, SaleLine, SalePayment, TerminalCharge } from '@/lib/sales/model'
 import { nextSku } from '@/lib/inventory/model'
+import { matchesRenewal } from '@/lib/inventory/renewal'
 
 /**
  * In-memory OpsStore for local development and tests. Same rules as the SQL
@@ -74,6 +75,7 @@ export function memoryStore(d: MemoryData = emptyData()): OpsStore {
               (!f.reservedFor || i.reservedFor === f.reservedFor) &&
               (!f.createdSince || i.createdAt >= f.createdSince) &&
               (!f.websiteWanted || i.websiteWanted === true) &&
+              matchesRenewal(i.renewalLevel, f.renewalLevels) &&
               hit(f.q, i.sku, i.title, i.description, i.category, i.furnitureProjectName, i.colors, i.material),
           )
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))

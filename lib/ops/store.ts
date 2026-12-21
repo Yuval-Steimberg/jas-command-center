@@ -1,4 +1,5 @@
 import type { DuplicateCandidate } from '../inventory/duplicates'
+import type { RenewalFilter } from '../inventory/renewal'
 import type {
   Contact, ContactInput, ContactRole, Deal, DealInput, DealStage, Delivery, DeliveryInput, DeliveryStatus, Interaction, InteractionInput,
   Item, ItemPatch, ItemStatus, Location, Movement, MovementInput, NewItem, Task, TaskInput,
@@ -28,6 +29,8 @@ export interface ItemFilter {
   createdSince?: string
   /** Migration 0016: only items that should be on the website shop. */
   websiteWanted?: boolean
+  /** Renewal levels to keep (any of them); `none` = level not set. Empty or absent = every item. */
+  renewalLevels?: readonly RenewalFilter[]
   limit?: number
 }
 
