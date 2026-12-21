@@ -1,5 +1,5 @@
-import type { Condition, RenewalLevel } from '@/lib/ops/types'
-import { RENEWAL_LEVELS } from '@/lib/ops/types'
+import type { Condition, RenewalLevel } from '../ops/types'
+import { RENEWAL_LEVELS } from '../ops/types'
 
 /** The shop's renewal scale (רמת חידוש), labelled the way the shop says it. */
 export const RENEWAL_LABEL_HE: Record<RenewalLevel, string> = { 0: 'גראז׳', 1: 'As is', 2: 'שיפוץ קל', 3: 'חידוש משמעותי', 4: 'קומבינציה' }
@@ -28,4 +28,29 @@ export const CONDITION_OF_RENEWAL: Record<RenewalLevel, Condition> = { 0: 'needs
 export function renewalLabel(level: RenewalLevel | null | undefined, lang: 'he' | 'en'): string | null {
   if (level == null || !isRenewalLevel(level)) return null
   return `${level} · ${(lang === 'he' ? RENEWAL_LABEL_HE : RENEWAL_LABEL)[level]}`
+}
+
+/** A renewal filter value: a level, or `none` for items whose level was never set. */
+export type RenewalFilter = RenewalLevel | 'none'
+export const RENEWAL_FILTERS: readonly RenewalFilter[] = [...RENEWAL_LEVELS, 'none']
+
+/**
+ * The renewal filter from the address: `?renewal=1,2`, `?renewal=1&renewal=2`
+ * (a GET form's checkboxes) or both. Unknown values are dropped, duplicates
+ * removed, kept in scale order (0→4, then "not set"). Empty = no filter.
+ */
+export function parseRenewalFilter(raw: string | readonly string[] | null | undefined): RenewalFilter[] {
+  const parts = (Array.isArray(raw) ? raw : [raw ?? '']).flatMap((s) => String(s).split(',')).map((s) => s.trim())
+  return RENEWAL_FILTERS.filter((f) => parts.includes(String(f)))
+}
+
+/** The address form of a filter ("" when empty), the inverse of parseRenewalFilter. */
+export function renewalFilterParam(levels: readonly RenewalFilter[]): string {
+  return RENEWAL_FILTERS.filter((f) => levels.includes(f)).join(',')
+}
+
+/** Whether an item's level passes the filter (an empty filter passes everything). */
+export function matchesRenewal(level: RenewalLevel | null | undefined, filter: readonly RenewalFilter[] | undefined): boolean {
+  if (!filter?.length) return true
+  return isRenewalLevel(level) ? filter.includes(level) : filter.includes('none')
 }
