@@ -1,5 +1,5 @@
-import type { Condition, RenewalLevel } from '@/lib/ops/types'
-import { RENEWAL_LEVELS } from '@/lib/ops/types'
+import type { Condition, RenewalLevel } from '../ops/types'
+import { RENEWAL_LEVELS } from '../ops/types'
 
 /** The shop's renewal scale (רמת חידוש), labelled the way the shop says it. */
 export const RENEWAL_LABEL_HE: Record<RenewalLevel, string> = { 0: 'גראז׳', 1: 'As is', 2: 'שיפוץ קל', 3: 'חידוש משמעותי', 4: 'קומבינציה' }
