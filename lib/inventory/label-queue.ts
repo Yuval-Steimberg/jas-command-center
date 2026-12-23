@@ -44,16 +44,25 @@ export const addToQueue = (id: string) => {
   const q = readQueue()
   if (!q.ids.includes(id)) writeQueue({ ...q, ids: [...q.ids, id] })
 }
+/** Several at once (the "labels to print" list); returns how many were new. The queue holds 200 at most. */
+export function addManyToQueue(ids: readonly string[]): number {
+  const q = readQueue()
+  const fresh = ids.filter((id) => !q.ids.includes(id))
+  const next = [...q.ids, ...fresh].slice(0, 200)
+  writeQueue({ ...q, ids: next })
+  return next.length - q.ids.length
+}
 export const removeFromQueue = (id: string) => {
   const q = readQueue()
   writeQueue({ ...q, ids: q.ids.filter((x) => x !== id) })
 }
 
 /** After the sheet was printed: drop what was printed and move the start past the used positions. */
-export function markPrinted(printed: readonly string[]) {
+export function markPrinted(printed: readonly string[], onSheet = true) {
   const q = readQueue()
   const done = new Set(printed)
-  writeQueue({ ...q, ids: q.ids.filter((x) => !done.has(x)), start: nextStart(SHEET_LAYOUTS[q.layout], q.start, printed.length) })
+  // Printed on the label printer: the A4 sheet in the other tray was not touched.
+  writeQueue({ ...q, ids: q.ids.filter((x) => !done.has(x)), start: onSheet ? nextStart(SHEET_LAYOUTS[q.layout], q.start, printed.length) : q.start })
 }
 
 /** The queue, live across tabs and components. Null before the first read (server render). */

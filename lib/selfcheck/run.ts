@@ -28,6 +28,7 @@ import { env } from '@/lib/env'
 import { addDays, israelDate } from '@/lib/time'
 import { getOpsSnapshot } from '@/lib/ops/snapshot'
 import { getOpsStore } from '@/lib/ops'
+import { getLabelPrintStore } from '@/lib/inventory/label-prints'
 import { syncStatus } from '@/lib/sync/run'
 import { listIntakeCandidates } from '@/lib/integrations/furniture/intake'
 import { listWebsiteOrdersSince } from '@/lib/integrations/website/manage'
@@ -160,6 +161,14 @@ export async function runSelfCheck(now = new Date()) {
         ? { section: 'ops', name: 'Sale discount (migration 0009)', state: 'ok', latencyMs: null, detail: 'columns present' }
         : { section: 'ops', name: 'Sale discount (migration 0009)', state: 'not_configured', latencyMs: null, detail: 'run 0009_sale_discount.sql (a sale with a discount or coupon is refused until then)' }),
       (e): Probe => ({ section: 'ops', name: 'Sale discount (migration 0009)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) }),
+    ),
+    // Label print history (migration 0021): /shop/labels/due and "הדפסתי" need it.
+    getLabelPrintStore().list().then(
+      (rows): Probe => ({ section: 'ops', name: 'Label prints (migration 0021)', state: 'ok', latencyMs: null, detail: `${rows.length} items with a recorded label` }),
+      (e): Probe =>
+        e instanceof OpsSetupError
+          ? { section: 'ops', name: 'Label prints (migration 0021)', state: 'not_configured', latencyMs: null, detail: 'run 0021_label_prints.sql' }
+          : { section: 'ops', name: 'Label prints (migration 0021)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
     ),
     // Platform
     getDeployments().then((r) => fromSource('platform', 'Vercel deployments', r, (d) => `${d.length} projects`)),

@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { LabelSheet } from '@/components/inventory/label-sheet'
 import { PrintButton } from '@/components/shop/print-button'
-import { SheetControls } from '@/components/shop/label-queue'
+import { PrintedControls, SheetControls } from '@/components/shop/label-queue'
 import { getOpsStore } from '@/lib/ops'
 import { loadOps } from '@/lib/ops/guard'
 import { LABEL_ROLL, capacity, clampStart, freeSlots, labelFormat, sheetLayout } from '@/lib/inventory/label'
@@ -22,10 +22,13 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
   const layout = sheetLayout(searchParams.layout)
   const start = clampStart(searchParams.start, layout)
   const fromQueue = searchParams.from === 'queue'
+  const fromDue = searchParams.from === 'due'
   const res = ids.length ? await loadOps(() => getOpsStore().listItems({ ids })) : null
   // Keep the order the ids were given (the queue's order), not the store's.
   const items = res?.ok ? ids.map((id) => res.data.find((i) => i.id === id)).filter((i): i is Item => !!i) : []
-  const base = `/shop/labels?ids=${ids.join(',')}${fromQueue ? '&from=queue' : ''}`
+  const base = `/shop/labels?ids=${ids.join(',')}${fromQueue ? '&from=queue' : fromDue ? '&from=due' : ''}`
+  // Where "הדפסתי" lands: the shop home after the queue, the due list after it, else the one item printed.
+  const back = fromQueue ? '/shop' : fromDue || ids.length !== 1 ? '/shop/labels/due' : `/shop/items/${ids[0]}`
   const seg = (on: boolean) => `inline-flex h-11 flex-1 items-center justify-center rounded-full border px-4 text-sm font-medium sm:flex-none ${on ? 'border-forest bg-forest text-cream' : 'border-line hover:bg-sunken'}`
   const free = freeSlots(layout, start)
   return (
@@ -49,8 +52,9 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
         ) : null}
         {format === 'roll' && ids.length ? <p className="text-xs text-muted">בחלון ההדפסה: בוחרים את מדפסת המדבקות, גודל נייר {LABEL_ROLL.widthMm}×{LABEL_ROLL.heightMm} מ״מ, שוליים: ללא, קנה מידה 100%.</p> : null}
         {items.length ? <PrintButton label={items.length === 1 ? 'הדפסת התווית' : `הדפסת ${items.length} תוויות`} auto={searchParams.print === '1' && format === 'roll'} /> : null}
+        {items.length ? <PrintedControls ids={items.map((i) => i.id)} fromQueue={fromQueue} back={back} onSheet={format === 'sheet'} /> : null}
       </div>
-      {!res ? <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">פותחים פריט ולוחצים ״הדפסת תווית״ או ״הוספה לתור הדפסה״.</p>
+      {!res ? <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">פותחים פריט ולוחצים ״הדפסת תווית״ או ״הוספה לתור הדפסה״, או פותחים את <Link href="/shop/labels/due" className="font-medium text-forest underline underline-offset-2">רשימת התוויות להדפסה</Link>.</p>
         : !res.ok ? <p role="alert" dir="auto" className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-sm text-bad">{res.message}</p>
         : <LabelSheet items={items} lang="he" format={format} layout={layout} start={start} />}
     </div>
