@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { fromHebrewLayout, itemIdInLink, looksLikeCode, matchScan } from '@/lib/inventory/scan-code'
+import { isScanBurst } from '@/lib/inventory/scan-input'
+
+const ID = '0b6f6a6e-1c2d-4e5f-8a9b-0c1d2e3f4a5b'
+const items = [
+  { id: ID, sku: 'JAS-0137', previousSku: 'JAS-000002' },
+  { id: '11111111-2222-4333-8444-555555555555', sku: 'JAS-0042', previousSku: null },
+]
+
+describe('fromHebrewLayout', () => {
+  it('turns the keys of a scan typed on a Hebrew keyboard back into English', () => {
+    // "jas-0137" typed with the keyboard on Hebrew.
+    expect(fromHebrewLayout('חשד-0137')).toBe('jas-0137')
+  })
+  it('restores a label link, whose "/" and "." sit on other keys in Hebrew', () => {
+    const typed = [...`https://cc.example/inventory/${ID}`].map((c) => ({ h: 'י', t: 'א', p: 'פ', s: 'ד', ':': ':', '/': '.', '.': 'ץ', c: 'ב', e: 'ק', x: 'ס', a: 'ש', m: 'צ', l: 'ך', i: 'ן', n: 'מ', v: 'ה', o: 'ם', r: 'ר', y: 'ט', b: 'נ', f: 'כ', d: 'ג' } as Record<string, string>)[c] ?? c).join('')
+    expect(fromHebrewLayout(typed)).toBe(`https://cc.example/inventory/${ID}`)
+  })
+  it('leaves text with no Hebrew letter alone', () => {
+    expect(fromHebrewLayout('JAS-0137')).toBe('JAS-0137')
+    expect(fromHebrewLayout('a/b.c')).toBe('a/b.c')
+  })
+})
+
+describe('matchScan', () => {
+  it('finds an item by its code, in any form a person or scanner gives it', () => {
+    for (const s of ['JAS-0137', 'jas-0137', 'JAS0137', '137', ' 0137 ', 'חשד-0137']) expect(matchScan(s, items)?.sku).toBe('JAS-0137')
+  })
+  it('finds an item by the code it had before it was renumbered', () => {
+    expect(matchScan('JAS-000002', items)?.sku).toBe('JAS-0137')
+  })
+  it('finds an item by its label QR link', () => {
+    expect(matchScan(`https://cc.example/inventory/${ID}`, items)?.sku).toBe('JAS-0137')
+    expect(matchScan(`https://cc.example/shop/items/${ID.toUpperCase()}`, items)?.sku).toBe('JAS-0137')
+  })
+  it('never guesses: an unknown code or a link to another item is no match', () => {
+    expect(matchScan('JAS-0999', items)).toBeNull()
+    expect(matchScan('13', items)).toBeNull()
+    expect(matchScan('https://cc.example/inventory/99999999-2222-4333-8444-555555555555', items)).toBeNull()
+    expect(matchScan('', items)).toBeNull()
+    expect(matchScan('כיסא', items)).toBeNull()
+  })
+})
+
+describe('looksLikeCode', () => {
+  it('tells a code from a word', () => {
+    expect(looksLikeCode('JAS-0137')).toBe(true)
+    expect(looksLikeCode('137')).toBe(true)
+    expect(looksLikeCode('חשד-0137')).toBe(true)
+    expect(looksLikeCode(`https://x.y/shop/items/${ID}`)).toBe(true)
+    expect(looksLikeCode('כיסא עץ')).toBe(false)
+    expect(looksLikeCode('chair')).toBe(false)
+  })
+  it('itemIdInLink reads only a real id', () => {
+    expect(itemIdInLink(`/inventory/${ID}`)).toBe(ID)
+    expect(itemIdInLink('/inventory/abc')).toBeNull()
+  })
+})
+
+describe('isScanBurst', () => {
+  const at = (gap: number, n: number) => Array.from({ length: n }, (_, k) => 1000 + k * gap)
+  it('a scanner: a whole code a few ms per key', () => {
+    expect(isScanBurst('JAS-0137', at(8, 8))).toBe(true)
+  })
+  it('a person typing is not a scan', () => {
+    expect(isScanBurst('JAS-0137', at(120, 8))).toBe(false)
+  })
+  it('too short, or keys and times out of step, is not a scan', () => {
+    expect(isScanBurst('JA', at(5, 2))).toBe(false)
+    expect(isScanBurst('JAS-0137', at(5, 3))).toBe(false)
+  })
+})

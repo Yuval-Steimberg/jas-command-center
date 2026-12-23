@@ -1,19 +1,23 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormState } from 'react-dom'
-import { Check, Plus, Search, UserPlus, X } from 'lucide-react'
+import { Check, Plus, ScanBarcode, Search, UserPlus, X } from 'lucide-react'
 import { Submit, input } from '@/app/(app)/website/forms'
 import { Outcome } from '@/app/(app)/inventory/forms'
 import { createSaleAction } from '@/app/(app)/sales/actions'
 import type { ActionState } from '@/lib/ops/act'
 import { formatAgorot } from '@/lib/money'
 import { MAX_COUPON, METHOD_LABEL, PAYMENT_METHODS, discountFromInput, type Fulfilment, type PaymentMethod } from '@/lib/sales/model'
+import { beep, isScanBurst } from '@/lib/inventory/scan-input'
+import { matchScan, looksLikeCode } from '@/lib/inventory/scan-code'
 import { COPY, SALE_COPY, METHOD_LABEL_HE, minorToShekels, shekelsToMinor, type Lang } from './copy'
 
 export interface CheckoutItem {
   id: string
   sku: string
+  /** The code the item had before it was renumbered; old labels still carry it. */
+  previousSku?: string | null
   title: string
   category: string | null
   colors: string | null
@@ -44,6 +48,11 @@ const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/
  * line, say how each line leaves the shop, pick or add the customer and
  * record what was paid now. The server re-checks every item under a lock and
  * sells the whole basket or none of it.
+ *
+ * A shop scanner types the code and presses Enter. Enter on an exact code
+ * (or a label's QR link) puts the item straight in the basket with a beep;
+ * a scan anywhere on the page counts too, so a seller who just tapped a
+ * button does not have to click back into the search box first.
  *
  * With the card terminal connected, "card" means the terminal: the sale is
  * created and the amount is pushed to the terminal in the same tap, and the
@@ -80,6 +89,68 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
   const [discKind, setDiscKind] = useState<'amount' | 'percent'>('amount')
   const [discValue, setDiscValue] = useState('')
   const [state, run] = useFormState<ActionState, FormData>(createSaleAction, {})
+  const [scanNote, setScanNote] = useState<{ ok: boolean; text: string } | null>(null)
+  const search = useRef<HTMLInputElement>(null)
+
+  /** Put a scanned item in the basket (one more unit for a lot). Returns what to tell the seller. */
+  const addScanned = (raw: string) => {
+    const hit = matchScan(raw, items)
+    if (!hit) {
+      setScanNote({ ok: false, text: `${t.scanUnknown} ${raw.trim()}. ${t.scanUnknownWhy}` })
+      beep(false)
+      setQ('') // the message names the code; an empty box is ready for the next scan
+      return
+    }
+    const at = lines.findIndex((l) => l.itemId === hit.id)
+    if (at >= 0) {
+      const l = lines[at]!
+      if (hit.kind === 'batch' && l.qty < hit.quantity) {
+        setLines((ls) => ls.map((x, k) => (k === at ? { ...x, qty: x.qty + 1 } : x)))
+        setScanNote({ ok: true, text: `${t.scanMore} ${hit.title} (${l.qty + 1})` })
+        beep(true)
+      } else {
+        setScanNote({ ok: false, text: `${hit.kind === 'batch' ? t.scanNoMoreUnits : t.scanAlready}: ${hit.title}` })
+        beep(false)
+      }
+    } else {
+      setLines((ls) => [...ls, lineFor(hit)])
+      setScanNote({ ok: true, text: `${t.scanAdded}: ${hit.title} · ${hit.sku}${hit.status === 'reserved' ? ` (${t.reservedWarn})` : ''}` })
+      beep(true)
+    }
+    setQ('')
+  }
+
+  // A scan while nothing is focused (after a tap on a button): read the burst of keys.
+  const addRef = useRef(addScanned)
+  addRef.current = addScanned
+  useEffect(() => {
+    let buf = ''
+    let times: number[] = []
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return
+      if (e.key === 'Enter') {
+        if (isScanBurst(buf, times)) {
+          e.preventDefault()
+          addRef.current(buf)
+        }
+        buf = ''
+        times = []
+        return
+      }
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
+      buf += e.key
+      times.push(e.timeStamp)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // At a computer (a mouse, so a scanner), the search box starts focused; on a phone that would pop the keyboard open.
+  useEffect(() => {
+    if (window.matchMedia?.('(pointer: fine)').matches) search.current?.focus()
+  }, [])
+
   const inBasket = new Set(lines.map((l) => l.itemId))
   const words = norm(q).split(/\s+/).filter(Boolean)
   const found = items.filter((i) => !inBasket.has(i.id) && words.every((w) => [i.sku, i.title, i.category, i.colors, i.material].some((f) => norm(f).includes(w)))).slice(0, 30)
@@ -130,8 +201,22 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
         <h2 className="text-sm font-semibold text-ink">{lines.length ? t.addMore : t.findItems}</h2>
         <div className="relative">
           <Search aria-hidden className="pointer-events-none absolute start-3 top-1/2 h-5 w-5 -translate-y-1/2 text-faint" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.findHint} dir={lang === 'he' ? 'rtl' : 'ltr'} enterKeyHint="search" className={`${input.replace('px-3', 'pe-3 ps-10')} h-12`} aria-label={t.findItems} />
+          <input
+            ref={search}
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              // Enter on a code adds it; Enter on a name with exactly one match adds that one.
+              if (looksLikeCode(q) || matchScan(q, items)) addScanned(q)
+              else if (found.length === 1) addScanned(found[0]!.sku)
+            }}
+            placeholder={t.findHint} dir={lang === 'he' ? 'rtl' : 'ltr'} enterKeyHint="search" className={`${input.replace('px-3', 'pe-3 ps-10')} h-12`} aria-label={t.findItems} />
         </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted"><ScanBarcode aria-hidden className="h-4 w-4" />{t.scanHint}</p>
+        {scanNote ? <p role="status" aria-live="polite" dir="auto" className={`rounded-md px-3 py-2 text-sm font-medium ${scanNote.ok ? 'bg-sage-soft text-forest' : 'border border-bad/30 bg-bad/5 text-bad'}`}>{scanNote.text}</p> : null}
         {!showList ? null : found.length === 0 ? <p className="text-sm text-muted">{t.noMatch}</p> : (
           <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto">
             {found.map((i) => (

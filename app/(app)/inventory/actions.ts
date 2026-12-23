@@ -1,5 +1,6 @@
 'use server'
 
+import { fromHebrewLayout } from '@/lib/inventory/scan-code'
 import { redirect } from 'next/navigation'
 import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
@@ -474,7 +475,8 @@ export async function findBySkuAction(_p: ActionState, f: FormData): Promise<Act
   } catch {
     return { ok: false, message: he ? 'אין לך הרשאה לראות את המלאי.' : 'Your role cannot read inventory.' }
   }
-  const raw = String(f.get('code') ?? '').trim().slice(0, 300)
+  // A scanner on a Hebrew keyboard types Hebrew letters for the code's keys.
+  const raw = fromHebrewLayout(String(f.get('code') ?? '').trim()).slice(0, 300)
   let target = /\/(?:inventory|shop\/items)\/([0-9a-f-]{36})/i.exec(raw)?.[1] ?? null
   try {
     // 4-digit serials (JAS-0042), and the 6-digit codes printed before migration 0010 renumbered those items.

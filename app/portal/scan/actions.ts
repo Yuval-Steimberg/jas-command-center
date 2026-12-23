@@ -6,6 +6,7 @@ import { getOpsStore } from '@/lib/ops'
 import { skuCandidates } from '@/lib/inventory/model'
 import { appUrls } from '@/lib/portal/service'
 import { classifyScan } from '@/lib/portal/today'
+import { fromHebrewLayout } from '@/lib/inventory/scan-code'
 
 export type ScanOutcome = { ok: true; href: string; external: boolean } | { ok: false; message: string }
 
@@ -18,7 +19,8 @@ export type ScanOutcome = { ok: true; href: string; external: boolean } | { ok: 
 export async function scanAct(raw: string): Promise<ScanOutcome> {
   const s = await getSession()
   if (!s) return { ok: false, message: 'צריך להתחבר מחדש.' }
-  const code = typeof raw === 'string' ? raw : ''
+  // A scanner on a Hebrew keyboard types Hebrew letters for the code's keys.
+  const code = fromHebrewLayout(typeof raw === 'string' ? raw : '')
   const what = classifyScan(code)
   if (what.kind === 'empty') return { ok: false, message: 'לא נקלט קוד. אפשר לסרוק שוב או להקליד אותו.' }
 

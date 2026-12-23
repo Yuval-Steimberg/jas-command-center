@@ -21,7 +21,7 @@ export async function checkoutData(opts: { crm: boolean; pii: boolean }) {
   const sellable: CheckoutItem[] = items
     .filter((i) => i.quantity > 0)
     .map((i) => ({
-      id: i.id, sku: i.sku, title: i.title, category: i.category, colors: i.colors ?? null, material: i.material, photoUrl: i.photoUrl, priceMinor: i.priceMinor,
+      id: i.id, sku: i.sku, previousSku: i.previousSku ?? null, title: i.title, category: i.category, colors: i.colors ?? null, material: i.material, photoUrl: i.photoUrl, priceMinor: i.priceMinor,
       quantity: i.quantity, kind: i.kind, status: i.status as CheckoutItem['status'], version: i.version, location: i.locationId ? labels.get(i.locationId) ?? null : null,
     }))
   return { items: sellable, contacts: contacts.map((c) => ({ id: c.id, label: contactLabel(c, opts.pii) })), requestId: randomUUID() }

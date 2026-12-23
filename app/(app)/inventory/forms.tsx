@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useFormState } from 'react-dom'
 import { Camera, CameraOff } from 'lucide-react'
+import jsQR from 'jsqr'
 import { Submit, input } from '../website/forms'
 import type { ActionState } from './actions'
 import { findBySkuAction } from './actions'
@@ -102,7 +103,8 @@ interface Detector {
 /**
  * Scan a label: a USB / Bluetooth scanner types into the focused box and
  * presses Enter; a phone uses its camera where the browser has a barcode
- * detector (Chrome / Android). Typing the SKU always works.
+ * detector (Chrome / Android) and reads the label's QR with jsQR elsewhere
+ * (Safari on iPhone). Typing the SKU always works.
  */
 const SCAN_TEXT = {
   en: { code: 'Code', placeholder: 'Scan or type a code, e.g. JAS-0123 or 123', open: 'Open item', looking: 'Looking…', camera: 'Use the camera', stop: 'Stop the camera', unsupported: 'This browser cannot read codes from the camera. Use a scanner or type the code.' },
@@ -119,25 +121,39 @@ export function ScanBox({ base = '/inventory', lang = 'en' }: { base?: '/invento
 
   useEffect(() => {
     if (camera !== 'on') return
-    const Ctor = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector
-    if (!Ctor || !navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setCamera('unsupported')
       return
     }
-    const detector = new Ctor({ formats: ['qr_code', 'code_128'] })
+    // The browser's own detector where it exists (Chrome, Android: QR and barcodes); otherwise jsQR on
+    // camera frames (Safari on iPhone: the label's QR, which opens the same item).
+    const Native = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector
+    const detector = Native ? new Native({ formats: ['qr_code', 'code_128'] }) : null
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const read = async (v: HTMLVideoElement): Promise<string | null> => {
+      if (detector) return (await detector.detect(v).catch(() => []))[0]?.rawValue ?? null
+      if (!ctx || !v.videoWidth) return null
+      const w = Math.min(640, v.videoWidth)
+      const h = Math.round((v.videoHeight / v.videoWidth) * w)
+      canvas.width = w
+      canvas.height = h
+      ctx.drawImage(v, 0, 0, w, h)
+      return jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data ?? null
+    }
     let stream: MediaStream | null = null
     let stop = false
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: 'environment' } })
       .then(async (s) => {
         stream = s
-        if (!video.current) return
+        if (!video.current || stop) return
         video.current.srcObject = s
         await video.current.play()
         while (!stop && video.current) {
-          const found = await detector.detect(video.current).catch(() => [])
-          if (found[0]?.rawValue && code.current && form.current) {
-            code.current.value = found[0].rawValue
+          const found = await read(video.current)
+          if (found && code.current && form.current) {
+            code.current.value = found
             form.current.requestSubmit()
             break
           }
