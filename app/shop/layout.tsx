@@ -6,6 +6,7 @@ import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { signOut } from '@/app/login/actions'
 import { ShopBack, ShopTabBar, type ShopTabKey } from '@/components/shop/shop-nav'
+import { QueueBar } from '@/components/shop/label-queue'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +47,7 @@ export default async function ShopLayout({ children }: { children: React.ReactNo
           </form>
         </div>
       </header>
+      <QueueBar />
       {/* Bottom padding clears the tab bar (h-16) and the home indicator. */}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-5 print:p-0">{children}</main>
       <ShopTabBar tabs={tabs} />
