@@ -204,7 +204,8 @@ export async function createItemAction(_p: ActionState, f: FormData): Promise<Ac
   // hold the save. It now runs after the answer: the item page opens at once ("on the website: not yet,
   // goes up by itself") and shows the listing on the next load.
   if (wanted) await publishInBackground(createdId)
-  redirect(shop ? `/shop/items/${createdId}` : `/inventory/${createdId}`)
+  // ?new=1: a new item needs a label, so the shop page puts it in the A4 print queue by itself.
+  redirect(shop ? `/shop/items/${createdId}?new=1` : `/inventory/${createdId}`)
 }
 
 /**

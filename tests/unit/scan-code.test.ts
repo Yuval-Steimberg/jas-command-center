@@ -71,3 +71,44 @@ describe('isScanBurst', () => {
     expect(isScanBurst('JAS-0137', at(5, 3))).toBe(false)
   })
 })
+
+import { SHEET_LAYOUTS, capacity, clampStart, freeSlots, labelDimensions, labelFormat, nextStart, placeOnSheets, sheetLayout } from '@/lib/inventory/label'
+
+describe('A4 sticker sheets', () => {
+  const l24 = SHEET_LAYOUTS['24']
+  it('every layout fits on A4 (210 × 297 mm)', () => {
+    for (const l of Object.values(SHEET_LAYOUTS)) {
+      expect(l.leftMm * 2 + l.cols * l.widthMm + (l.cols - 1) * l.gapXMm).toBeLessThanOrEqual(210.01)
+      expect(l.topMm + l.rows * l.heightMm + (l.rows - 1) * l.gapYMm).toBeLessThanOrEqual(297.01)
+    }
+  })
+  it('places labels row by row from the start position, then on new pages', () => {
+    const p = placeOnSheets(['a', 'b', 'c'], l24, 23)
+    expect(p.map((x) => [x.page, x.slot])).toEqual([[0, 22], [0, 23], [1, 0]])
+    expect(p[0]).toMatchObject({ topMm: 0.5 + 7 * 37, leftMm: 70 })
+    expect(p[2]).toMatchObject({ topMm: 0.5, leftMm: 0 })
+  })
+  it('counts free positions and where the next sheet starts', () => {
+    expect(capacity(l24)).toBe(24)
+    expect(freeSlots(l24, 1)).toBe(24)
+    expect(freeSlots(l24, 20)).toBe(5)
+    expect(nextStart(l24, 1, 5)).toBe(6)
+    expect(nextStart(l24, 20, 5)).toBe(1) // the sheet is used up: a fresh one
+    expect(nextStart(l24, 20, 7)).toBe(3) // 5 on this sheet, 2 on the next
+  })
+  it('refuses a start outside the sheet, and reads the URL safely', () => {
+    expect(clampStart('0', l24)).toBe(1)
+    expect(clampStart('25', l24)).toBe(1)
+    expect(clampStart('abc', l24)).toBe(1)
+    expect(clampStart('7', l24)).toBe(7)
+    expect(sheetLayout('nope').id).toBe('24')
+    expect(sheetLayout('14').id).toBe('14')
+    expect(labelFormat(undefined)).toBe('sheet')
+    expect(labelFormat('roll')).toBe('roll')
+  })
+  it('writes the measurements as one short line', () => {
+    expect(labelDimensions('אורך 120 · רוחב 80 · גובה 75 ס״מ')).toBe('אורך 120 · רוחב 80 · גובה 75 ס״מ')
+    expect(labelDimensions('120x60')).toBe('120x60')
+    expect(labelDimensions(null)).toBeNull()
+  })
+})
