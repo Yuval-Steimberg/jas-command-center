@@ -22,6 +22,8 @@ export interface TerminalStore {
   get(id: string): Promise<TerminalCharge | null>
   byProcessId(processId: string): Promise<TerminalCharge | null>
   forSale(saleId: string): Promise<TerminalCharge[]>
+  /** Charges created since `since` (ISO), newest first, at most 500: for the production check's counts. */
+  recent(since: string): Promise<TerminalCharge[]>
   update(id: string, from: readonly TerminalStatus[], patch: ChargePatch): Promise<TerminalCharge | null>
 }
 
@@ -57,6 +59,9 @@ export function memoryTerminalStore(d: MemoryData): TerminalStore {
     async forSale(saleId) {
       return copy(d.terminalCharges.filter((x) => x.saleId === saleId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
     },
+    async recent(since) {
+      return copy(d.terminalCharges.filter((x) => x.createdAt >= since).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 500))
+    },
     async update(id, from, patch) {
       const c = d.terminalCharges.find((x) => x.id === id && from.includes(x.status))
       if (!c) return null
@@ -89,6 +94,7 @@ export function supabaseTerminalStore(db: SupabaseClient): TerminalStore {
     get: (id) => one(t().select('*').eq('id', id).limit(1)),
     byProcessId: (pid) => one(t().select('*').eq('process_id', pid).limit(1)),
     forSale: (saleId) => rows(t().select('*').eq('sale_id', saleId).order('created_at', { ascending: false }).limit(50)),
+    recent: (since) => rows(t().select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(500)),
     update: (id, from, patch) => one(t().update({ ...toRow(patch), updated_at: now() }).eq('id', id).in('status', [...from]).select('*')),
   }
 }
