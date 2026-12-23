@@ -1,7 +1,8 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { LabelSheet } from '@/components/inventory/label-sheet'
 import { PrintButton } from '@/components/shop/print-button'
-import { PrintedControls, SheetControls } from '@/components/shop/label-queue'
+import { PrintedControls, RememberFormat, SheetControls } from '@/components/shop/label-queue'
 import { getOpsStore } from '@/lib/ops'
 import { loadOps } from '@/lib/ops/guard'
 import { LABEL_ROLL, capacity, clampStart, freeSlots, labelFormat, sheetLayout } from '@/lib/inventory/label'
@@ -18,7 +19,10 @@ export const dynamic = 'force-dynamic'
  */
 export default async function ShopLabelsPage({ searchParams }: { searchParams: { ids?: string; format?: string; layout?: string; start?: string; print?: string; from?: string } }) {
   const ids = [...new Set((searchParams.ids ?? '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => /^[0-9a-f-]{36}$/.test(x)))].slice(0, 200)
-  const format = labelFormat(searchParams.format)
+  // No format in the address: the one this computer chose last (a cookie), so a shop with a label printer
+  // gets the label printer by default, and with print=1 a single tap on the item page prints.
+  const chosen = searchParams.format === 'roll' || searchParams.format === 'sheet' ? searchParams.format : null
+  const format = labelFormat(chosen ?? cookies().get('jas-label-format')?.value)
   const layout = sheetLayout(searchParams.layout)
   const start = clampStart(searchParams.start, layout)
   const fromQueue = searchParams.from === 'queue'
@@ -33,12 +37,13 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
   const free = freeSlots(layout, start)
   return (
     <div className="flex flex-col gap-4">
+      {chosen ? <RememberFormat format={chosen} /> : null}
       <div className="flex flex-col gap-3 print:hidden">
         <h1 className="text-2xl font-bold text-ink">{fromQueue ? 'הדפסת תור התוויות' : 'הדפסת תוויות'}</h1>
         <p className="text-sm text-muted">בכל תווית: המחיר, הקוד, השם, המידות, ברקוד לסורק ו-QR לטלפון. הברקוד מכיל רק את הקוד, כך ששינוי מחיר לא הופך תווית מודפסת לשגויה: הסורק תמיד מביא את המחיר העדכני.</p>
         {ids.length ? (
           <div className="flex gap-2" role="group" aria-label="איפה מדפיסים">
-            <Link href={`${base}&layout=${layout.id}&start=${start}`} aria-current={format === 'sheet' ? 'true' : undefined} className={seg(format === 'sheet')}>דף מדבקות A4</Link>
+            <Link href={`${base}&format=sheet&layout=${layout.id}&start=${start}`} aria-current={format === 'sheet' ? 'true' : undefined} className={seg(format === 'sheet')}>דף מדבקות A4</Link>
             <Link href={`${base}&format=roll`} aria-current={format === 'roll' ? 'true' : undefined} className={seg(format === 'roll')}>מדפסת מדבקות ({LABEL_ROLL.widthMm}×{LABEL_ROLL.heightMm} מ״מ)</Link>
           </div>
         ) : null}

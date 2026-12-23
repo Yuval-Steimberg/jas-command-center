@@ -252,6 +252,8 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   Pure black for thermal printers. Print queue = this device's localStorage (`lib/inventory/label-queue.ts`, not a record): a new
   item is queued by itself (`/shop/items/:id?new=1`), `QueueBar` under the shop header says when the sheet in the printer is full,
   "הדפסתי" clears what was printed and moves the start position.
+  No `format` in the address = the one this computer chose last (cookie `jas-label-format`, `RememberFormat`); the item page's
+  button carries `print=1`, so with the label printer chosen once it is one tap (no dialog with Chrome `--kiosk-printing`).
 - Labels to print (`/shop/labels/due`, migration `0021_label_prints.sql`): one row per item = the price its label was printed at.
   `labelsDue` (`lib/inventory/label-due.ts`, pure, tested) lists items on the floor (in_storage/listed) with a price whose label is
   missing or shows another price. Only "הדפסתי" on the labels page (`recordLabelPrintsAction`, price read on the server, audited

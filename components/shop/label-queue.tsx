@@ -66,7 +66,7 @@ export function SheetControls({ ids, layout, start, fromQueue }: { ids: string[]
       const q = readQueue()
       writeQueue({ ...q, layout: l, start: s })
     }
-    router.replace(`/shop/labels?ids=${ids.join(',')}&layout=${l}&start=${s}${fromQueue ? '&from=queue' : ''}`)
+    router.replace(`/shop/labels?ids=${ids.join(',')}&format=sheet&layout=${l}&start=${s}${fromQueue ? '&from=queue' : ''}`)
   }
   const cap = capacity(SHEET_LAYOUTS[layout])
   return (
@@ -182,4 +182,12 @@ export function DueActions({ ids, already }: { ids: string[]; already: boolean }
       {msg ? <p role="status" dir="auto" className="text-sm text-ink">{msg}</p> : null}
     </div>
   )
+}
+
+/** The label format chosen on this computer, kept for next time (a cookie the labels page reads). */
+export function RememberFormat({ format }: { format: 'sheet' | 'roll' }) {
+  useEffect(() => {
+    document.cookie = `jas-label-format=${format}; path=/shop; max-age=31536000; samesite=lax`
+  }, [format])
+  return null
 }
