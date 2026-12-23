@@ -83,4 +83,4 @@ export function useLabelQueue(): LabelQueue | null {
 
 export const queueFree = (q: LabelQueue) => freeSlots(SHEET_LAYOUTS[q.layout], q.start)
 
-export const queueHref = (q: LabelQueue) => `/shop/labels?ids=${q.ids.join(',')}&layout=${q.layout}&start=${q.start}&from=queue`
+export const queueHref = (q: LabelQueue) => `/shop/labels?ids=${q.ids.join(',')}&format=sheet&layout=${q.layout}&start=${q.start}&from=queue`

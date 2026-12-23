@@ -136,11 +136,16 @@ export async function runSelfCheck(now = new Date()) {
           : { section: 'ops', name: 'Shop sales (migration 0006)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
     ),
     // Shop card terminal (migration 0007 + the GROW_* keys): the table first, then whether the keys are in.
-    getTerminalStore().forSale('00000000-0000-0000-0000-000000000000').then(
-      (): Probe => {
+    // Also: what happened to the charges pushed in the last 30 days (counts only), so a session can see
+    // whether Grow's server update reaches us and records the payment on the sale.
+    getTerminalStore().recent(new Date(now.getTime() - 30 * 86_400_000).toISOString()).then(
+      (charges): Probe => {
         const s = growTerminalSetup()
+        const n = (st: string) => charges.filter((c) => c.status === st).length
+        const paid = charges.filter((c) => c.status === 'paid')
+        const outcomes = `30d charges: ${charges.length} (sent ${n('sent')}, paid ${paid.length} [payment recorded ${paid.filter((c) => c.paymentId).length}, approve errors ${paid.filter((c) => c.approveError).length}], failed ${n('failed')}, cancelled ${n('cancelled')})${charges[0] ? `, newest ${charges[0].createdAt.slice(0, 16)}Z ${charges[0].status}` : ''}`
         return s.on
-          ? { section: 'ops', name: 'Card terminal (migration 0007)', state: 'ok', latencyMs: null, detail: `table present, ${s.config.devices.length} device(s), ${s.config.apiKey ? 'with' : 'without'} apiKey` }
+          ? { section: 'ops', name: 'Card terminal (migration 0007)', state: 'ok', latencyMs: null, detail: `table present, ${s.config.devices.length} device(s), ${s.config.apiKey ? 'with' : 'without'} apiKey; ${outcomes}` }
           : { section: 'ops', name: 'Card terminal (migration 0007)', state: 'not_configured', latencyMs: null, detail: `table present; needs ${s.missing.join(', ')}` }
       },
       (e): Probe =>

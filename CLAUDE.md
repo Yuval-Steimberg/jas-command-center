@@ -252,10 +252,15 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   Pure black for thermal printers. Print queue = this device's localStorage (`lib/inventory/label-queue.ts`, not a record): a new
   item is queued by itself (`/shop/items/:id?new=1`), `QueueBar` under the shop header says when the sheet in the printer is full,
   "הדפסתי" clears what was printed and moves the start position.
+  No `format` in the address = the one this computer chose last (cookie `jas-label-format`, `RememberFormat`); the item page's
+  button carries `print=1`, so with the label printer chosen once it is one tap (no dialog with Chrome `--kiosk-printing`).
 - Labels to print (`/shop/labels/due`, migration `0021_label_prints.sql`): one row per item = the price its label was printed at.
   `labelsDue` (`lib/inventory/label-due.ts`, pure, tested) lists items on the floor (in_storage/listed) with a price whose label is
   missing or shows another price. Only "הדפסתי" on the labels page (`recordLabelPrintsAction`, price read on the server, audited
   `inventory.label_printed`) or "כבר יש להם תווית" records a print. Before 0021 runs the page says what to run.
+- Stock count (`/shop/count`): read-only, kept in this browser's localStorage until "סיום". `lib/inventory/stock-count.ts` (pure,
+  tested): expected = in_storage/listed/reserved in the chosen place; a scan is found / again / elsewhere / not_on_floor / unknown
+  (`matchScan`, Hebrew layout + old codes). Never changes an item: missing/misplaced rows link to the item page.
 - Scanning (`lib/inventory/scan-code.ts`, pure, tested): a scanner is a keyboard, so on a Hebrew layout "jas-0137" arrives as
   "חשד-0137" — `fromHebrewLayout` maps keys back (checkout, /shop/scan, portal scan). Checkout: Enter on an exact code / label link
   adds it to the basket with a beep (`matchScan`: sku, previous_sku, QR link; never a nearest match); a fast key burst with nothing
