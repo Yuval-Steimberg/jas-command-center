@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { Check, ListPlus, Printer, X } from 'lucide-react'
 import { SHEET_LAYOUTS, capacity, type SheetLayoutId } from '@/lib/inventory/label'
-import { addToQueue, markPrinted, queueFree, queueHref, readQueue, removeFromQueue, useLabelQueue, writeQueue } from '@/lib/inventory/label-queue'
+import { recordLabelPrintsAction } from '@/app/shop/labels/actions'
+import { addToQueue, addManyToQueue, markPrinted, queueFree, queueHref, readQueue, removeFromQueue, useLabelQueue, writeQueue } from '@/lib/inventory/label-queue'
 
 /** On an item: put it in (or take it out of) the A4 print queue. */
 export function QueueButton({ id, autoAdd = false }: { id: string; autoAdd?: boolean }) {
@@ -85,18 +86,39 @@ export function SheetControls({ ids, layout, start, fromQueue }: { ids: string[]
         </label>
       </div>
       <p className="text-xs text-muted">בחלון ההדפסה: גודל נייר A4, שוליים: ללא, קנה מידה 100% (לא ״התאמה לדף״). כדאי להדפיס פעם ראשונה על דף רגיל ולהניח מעל דף המדבקות לבדיקה.</p>
-      {fromQueue ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              markPrinted(ids)
-              router.push('/shop')
-            }}
-            className="inline-flex h-11 items-center gap-2 rounded-full border border-forest px-4 text-sm font-bold text-forest hover:bg-sage-soft"
-          >
-            <Check aria-hidden className="h-4 w-4" />הדפסתי, לנקות את התור
-          </button>
+    </div>
+  )
+}
+
+/**
+ * After printing: record that these items carry a label at today's price (the
+ * "labels to print" list then drops them) and, from the queue, clear what was
+ * printed and move the start position for the next print.
+ */
+export function PrintedControls({ ids, fromQueue, back, onSheet }: { ids: string[]; fromQueue: boolean; back: string; onSheet: boolean }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [msg, setMsg] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              const r = await recordLabelPrintsAction(ids)
+              if (fromQueue) markPrinted(ids, onSheet)
+              if (r.ok) router.push(back)
+              else setMsg(`${fromQueue ? 'התור נוקה, אבל ' : ''}ההדפסה לא נרשמה: ${r.message}`)
+            })
+          }
+          className="inline-flex h-11 items-center gap-2 rounded-full border border-forest px-4 text-sm font-bold text-forest hover:bg-sage-soft disabled:opacity-60"
+        >
+          <Check aria-hidden className="h-4 w-4" />
+          {pending ? 'רושם…' : fromQueue ? 'הדפסתי, לנקות את התור' : 'הדפסתי'}
+        </button>
+        {fromQueue ? (
           <button
             type="button"
             onClick={() => {
@@ -107,8 +129,57 @@ export function SheetControls({ ids, layout, start, fromQueue }: { ids: string[]
           >
             <X aria-hidden className="h-4 w-4" />ריקון התור בלי להדפיס
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+      {msg ? <p role="alert" dir="auto" className="text-sm text-bad">{msg}</p> : null}
+    </div>
+  )
+}
+
+/** On the "labels to print" list: put a group in the queue, or mark labels that already exist. */
+export function DueActions({ ids, already }: { ids: string[]; already: boolean }) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [msg, setMsg] = useState<string | null>(null)
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            const added = addManyToQueue(ids)
+            setMsg(added ? `${added} נוספו לתור ההדפסה.` : 'כולם כבר בתור.')
+          }}
+          className="inline-flex h-11 items-center gap-2 rounded-full border border-forest px-4 text-sm font-bold text-forest hover:bg-sage-soft"
+        >
+          <ListPlus aria-hidden className="h-4 w-4" />הוספת {ids.length} לתור ההדפסה
+        </button>
+        {already ? (
+          confirm ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await recordLabelPrintsAction(ids, 'already_labelled')
+                  setConfirm(false)
+                  setMsg(r.message ?? null)
+                  if (r.ok) router.refresh()
+                })
+              }
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-forest bg-forest px-4 text-sm font-bold text-cream disabled:opacity-60"
+            >
+              {pending ? 'רושם…' : `לאשר: ל-${ids.length} הפריטים כבר יש תווית עם המחיר הנוכחי`}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirm(true)} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm text-muted hover:bg-sunken">
+              <Check aria-hidden className="h-4 w-4" />כבר יש להם תווית
+            </button>
+          )
+        ) : null}
+      </div>
+      {msg ? <p role="status" dir="auto" className="text-sm text-ink">{msg}</p> : null}
     </div>
   )
 }
