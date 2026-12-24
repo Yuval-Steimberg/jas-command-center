@@ -80,7 +80,7 @@ function ProjectCard({ p, internal }: { p: UrbanProject; internal: boolean }) {
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
         <div><dt className="text-muted">מכתב פינוי</dt><dd className="font-bold text-ink"><DateText d={p.letterDate} note={p.letterNote} /></dd></div>
         <div><dt className="text-muted">פינוי הדירות</dt><dd className="text-ink"><DateText d={p.evacuationDate} note={p.evacuationNote} /></dd></div>
-        <div><dt className="text-muted">דירות בפועל</dt><dd dir="auto" className="text-ink">{apartmentsText(p)}</dd></div>
+        <div><dt className="text-muted">דירות בפועל</dt><dd className="text-ink"><bdi>{apartmentsText(p)}</bdi></dd></div>
         {p.greenConsultant ? <div><dt className="text-muted">ייעוץ בנייה ירוקה</dt><dd dir="auto" className="text-ink">{p.greenConsultant}</dd></div> : null}
         {p.standardsInstitute ? <div><dt className="text-muted">מכון התקנים / התעדה</dt><dd dir="auto" className="text-ink">{p.standardsInstitute}</dd></div> : null}
       </dl>
@@ -153,7 +153,7 @@ export default async function UrbanRenewalPage({ searchParams = {} }: { searchPa
             <nav aria-label="תצוגות" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
               {VIEWS.map((v) => (
                 <Link key={v.id} href={href(base, { view: v.id === 'plan' ? undefined : v.id })} aria-current={v.id === view ? 'page' : undefined}
-                  className={cn('inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold', v.id === view ? 'bg-sage-deep text-cream' : 'border border-line bg-surface text-ink hover:bg-sunken')}>
+                  className={cn('inline-flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold', v.id === view ? 'bg-forest text-cream' : 'border border-line bg-surface text-ink hover:bg-sunken')}>
                   {v.label}
                 </Link>
               ))}
@@ -273,7 +273,7 @@ export default async function UrbanRenewalPage({ searchParams = {} }: { searchPa
                             <td className="whitespace-nowrap px-3 py-2 font-medium text-ink"><bdi>{p.developer}</bdi></td>
                             <td className="px-3 py-2 text-ink"><bdi>{p.label}</bdi></td>
                             <td className="whitespace-nowrap px-3 py-2"><bdi>{p.city}</bdi></td>
-                            <td className="px-3 py-2" dir="auto">{apartmentsText(p)}</td>
+                            <td className="px-3 py-2"><bdi>{apartmentsText(p)}</bdi></td>
                             <td className="px-3 py-2"><bdi>{p.status}</bdi></td>
                             <td className="whitespace-nowrap px-3 py-2 font-bold"><DateText d={p.letterDate} note={p.letterNote} /></td>
                             <td className="whitespace-nowrap px-3 py-2"><DateText d={p.evacuationDate} note={p.evacuationNote} /></td>
