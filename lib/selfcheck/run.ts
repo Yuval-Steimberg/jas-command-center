@@ -18,6 +18,7 @@ import { getFurnitureKpis } from '@/lib/integrations/furniture/field'
 import { getDesignAgentActivity, getDesignAgentOs, getDesignAgentStatus } from '@/lib/integrations/design-agent/adapter'
 import { getMapData } from '@/lib/integrations/map/adapter'
 import { getMapTraffic } from '@/lib/integrations/map/ga4'
+import { getUrbanSheet } from '@/lib/integrations/urban/sheet'
 import { listPlacePullRequests } from '@/lib/integrations/map/github'
 import { getDeployments } from '@/lib/integrations/vercel/deployments'
 import { listStaff } from '@/lib/staff/store'
@@ -98,6 +99,8 @@ export async function runSelfCheck(now = new Date()) {
     // Map
     getMapData().then((r) => fromSource('map', 'Places', r, (d) => `${d.places.length} places`)),
     getMapTraffic(7).then((r) => fromSource('map', 'Visitors (GA4, 7 days)', r, () => 'returned')),
+    // Urban renewal (/portal/urban): the owner's projects sheet. Counts only, never names.
+    getUrbanSheet().then((r) => fromSource('urban', 'Urban renewal sheet (Google Sheets)', r, (d) => `${d.projects.filter((p) => p.isProject).length} projects, ${d.projects.filter((p) => p.letterDate).length} with a letter date`)),
     env().map.githubToken
       ? fromCall('map', 'Place edit pull requests (GITHUB_TOKEN)', async () => `${(await listPlacePullRequests()).length} open`)
       : Promise.resolve<Probe>({ section: 'map', name: 'Place edit pull requests (GITHUB_TOKEN)', state: 'not_configured', latencyMs: null, detail: 'needs GITHUB_TOKEN' }),

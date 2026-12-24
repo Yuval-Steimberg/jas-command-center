@@ -24,6 +24,7 @@ import {
   Star,
   type LucideIcon,
   Palette,
+  Building2,
 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
@@ -61,6 +62,8 @@ export default async function GuidePage() {
   const s = await getSession()
   if (!s) redirect('/login?next=%2Fportal%2Fguide')
   const manager = can(s.user.role, 'portal:manage', s.overrides)
+  const urban = can(s.user.role, 'urban:read', s.overrides)
+  const urbanWrite = can(s.user.role, 'urban:write', s.overrides)
   // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
   const today = seesOwnerPanels(s.user.role)
   const designAgent = usesDesignAgent(s.user.email)
@@ -251,6 +254,20 @@ export default async function GuidePage() {
           </ol>
           <Tip>המייל לא הגיע? בודקים בספאם. הקישור טוב לפעם אחת; אם פג תוקפו, מבקשים חדש באותה דרך. ועדיין לא? מנהלת הפורטל שולחת קישור חדש ממסך צוות והרשאות.</Tip>
         </Section>
+
+        {urban ? (
+          <Section id="urban" icon={Building2} title="התחדשות עירונית">
+            <p>תוכנית העבודה לפרויקטי פינוי־בינוי, מתוך גיליון הפרויקטים (לשונית ״לפי מועד מכתב פינוי״). כל שינוי בגיליון מופיע כאן תוך שתי דקות, או מיד עם <B>רענון מהגיליון</B>.</p>
+            <ol>
+              <li>פותחים את <Link href="/portal/urban" className="font-bold text-forest underline underline-offset-4">התחדשות עירונית</Link> (בקטגוריה מיפוי ופינוי דירות).</li>
+              <li><B>תוכנית שנתית</B>: הפרויקטים לפי חודש מכתב הפינוי. פרויקט בלי מועד ידוע מופיע בסוף.</li>
+              <li><B>טווח קרוב</B>: מה צפוי בחודש, בחודשיים או בשלושה החודשים הקרובים. <B>משימות קרובות</B>: מה צריך טיפול החודש, לפי יזם.</li>
+              <li><B>כל הפרויקטים</B> ו<B>כל היזמים</B>: הרשימות המלאות. <B>סינון</B> לפי יזם, עיר, סטטוס וחודש עובד בכל התצוגות.</li>
+            </ol>
+            {urbanWrite ? <p><B>הוספת פרויקט או יזם</B> כותבת שורה חדשה בסוף הגיליון עצמו, כך שאין צורך להקליד פעמיים.</p> : null}
+            <Tip>מחיר לדירה, הכנסות, אחריות והערות הם מידע פנימי, ורק המנהלת רואה אותם. כל השאר רואים את פרטי הפרויקט והתאריכים.</Tip>
+          </Section>
+        ) : null}
 
         {siteChat ? (
           <Section id="site-chat" icon={Globe} title="שינוי באתר בשיחה">

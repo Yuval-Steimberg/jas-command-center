@@ -24,6 +24,7 @@ export const WHO_OPTIONS: { permission: Permission | null; label: string }[] = [
   { permission: 'website:read', label: 'מי שעוקב אחרי האתר' },
   { permission: 'website:read_pii', label: 'מי שעונה להודעות מהאתר' },
   { permission: 'map:write', label: 'מי שעורך את המפה' },
+  { permission: 'urban:read', label: 'מי שעוקב אחרי פרויקטי ההתחדשות העירונית' },
   { permission: 'integrations:read', label: 'מנהלים' },
   { permission: 'users:manage', label: 'מי שמנהל את הצוות' },
   { permission: 'portal:manage', label: 'מי שמנהל את הפורטל' },

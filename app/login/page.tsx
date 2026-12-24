@@ -20,12 +20,12 @@ export default async function LoginPage({ searchParams }: { searchParams?: { nex
   return (
     <main className="grid min-h-dvh place-items-center px-4">
       <div className="w-full max-w-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <span aria-hidden className="grid h-10 w-10 place-items-center rounded-md bg-forest text-sm font-black text-cream">JAS</span>
-          <div>
-            <h1 className="text-lg font-semibold">Command Center</h1>
-            <p className="text-sm text-muted">Just A Second · internal · כניסת צוות</p>
-          </div>
+        <div className="mb-6 flex flex-col items-center gap-2 text-center">
+          {/* The brand logo (same file as the field app's public/brand/jas-logo.png). Served outside sign-in (middleware matcher). */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/jas-logo.png" alt="Just A Second · ליצור שפע משפע" width={402} height={120} className="h-auto w-64" />
+          <h1 dir="rtl" className="text-lg font-semibold">כניסת צוות</h1>
+          <p dir="rtl" className="text-sm text-muted">כל אחד נכנס עם המשתמש האישי שלו, ורואה רק את מה שמותר לו.</p>
         </div>
         <div className="rounded-lg border border-line bg-surface p-5 shadow-card">
           {setupError ? (

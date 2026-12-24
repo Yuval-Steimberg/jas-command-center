@@ -63,6 +63,15 @@ export type Permission =
   | 'assistant:use'
   /** Edit the team portal's categories and links (/portal/manage). Owner only by default (the spec: "Yael only"). */
   | 'portal:manage'
+  /**
+   * Urban renewal projects (the owner's sheet, /portal/urban). `read` = the shared fields (developer, city,
+   * address, apartments, status, dates, green-building consultant, certification institute). `internal` =
+   * every other column (price per apartment, income, payment date, responsibility, notes): owner only.
+   * `write` = add a project or a developer (a row in the sheet).
+   */
+  | 'urban:read'
+  | 'urban:internal'
+  | 'urban:write'
 
 const all = (actions: readonly Action[], products: readonly Product[] = PRODUCTS): Permission[] =>
   products.flatMap((p) => actions.map((a) => `${p}:${a}` as Permission))
@@ -80,6 +89,9 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'users:manage',
     'assistant:use',
     'portal:manage',
+    'urban:read',
+    'urban:internal',
+    'urban:write',
   ]),
   admin: new Set<Permission>([
     ...all(['read', 'read_pii', 'operate', 'write']),
@@ -89,6 +101,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'integrations:read',
     'audit:read',
     'assistant:use',
+    'urban:read',
   ]),
   operations_manager: new Set<Permission>([
     ...all(['read', 'operate']),
@@ -103,6 +116,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'inventory:reports',
     'integrations:read',
     'assistant:use',
+    'urban:read',
   ]),
   project_manager: new Set<Permission>([
     'furniture:read',
@@ -119,6 +133,8 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'volunteers:operate',
     'volunteers:write',
     'assistant:use',
+    // Which buildings are coming: a project manager plans mapping from the eviction letters.
+    'urban:read',
   ]),
   /**
    * Runs the volunteer programme: activities, shifts, assignments, attendance,
@@ -163,7 +179,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     // so nothing about money totals, gift cards or other products is reachable. Revoke per deployment if unwanted.
     'assistant:use',
   ]),
-  viewer: new Set<Permission>([...all(['read']), 'inventory:reports', 'integrations:read']),
+  viewer: new Set<Permission>([...all(['read']), 'inventory:reports', 'integrations:read', 'urban:read']),
 }
 
 /** Per-deployment overrides (stored in cc_role_permissions). `false` revokes a default. */

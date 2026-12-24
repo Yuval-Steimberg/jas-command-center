@@ -13,7 +13,7 @@ const BASE = `http://localhost:${PORT}`
 const PASSWORD = 'smoke-test-password'
 const PAGES = [
   '/', '/console', '/portal', '/portal/c/inventory', '/portal/c/volunteers',
-  '/portal/c/gift-cards', '/portal/manage', '/portal/staff', '/portal/systems', '/portal/messages', '/portal/orders', '/portal/website', '/portal/website/chat', '/portal/website/texts', '/portal/website/products', '/portal/website/reviews', '/portal/website/discounts', '/portal/website/hours', '/portal/website/blog', '/portal/website/blog/new', '/portal/website/products/new', '/portal/website/newsletter', '/portal/website/partners', '/portal/design-agent', '/portal/projects', '/portal/projects/new', '/portal/intake', '/portal/customer-new', '/portal/stock', '/portal/map', '/portal/map?edit=new', '/portal/gift-cards', '/portal/gift-cards?q=1234', '/portal/volunteers', '/portal/attendance', '/portal/change', '/portal/scan', '/portal/ask', '/portal/guide', '/portal/face-id', '/login/forgot', '/login/set-password', '/portal/a/item-search', '/portal/a/no-such-link', '/guide', '/notifications', '/search?q=test', '/analytics', '/reports', '/assistant', '/integrations',
+  '/portal/c/gift-cards', '/portal/manage', '/portal/staff', '/portal/systems', '/portal/messages', '/portal/orders', '/portal/website', '/portal/website/chat', '/portal/website/texts', '/portal/website/products', '/portal/website/reviews', '/portal/website/discounts', '/portal/website/hours', '/portal/website/blog', '/portal/website/blog/new', '/portal/website/products/new', '/portal/website/newsletter', '/portal/website/partners', '/portal/design-agent', '/portal/projects', '/portal/projects/new', '/portal/urban', '/portal/urban?view=tasks', '/portal/urban/new', '/portal/intake', '/portal/customer-new', '/portal/stock', '/portal/map', '/portal/map?edit=new', '/portal/gift-cards', '/portal/gift-cards?q=1234', '/portal/volunteers', '/portal/attendance', '/portal/change', '/portal/scan', '/portal/ask', '/portal/guide', '/portal/face-id', '/login/forgot', '/login/set-password', '/portal/a/item-search', '/portal/a/no-such-link', '/guide', '/notifications', '/search?q=test', '/analytics', '/reports', '/assistant', '/integrations',
   '/website', '/website/orders', '/website/products', '/website/content', '/website/reviews', '/website/blog', '/website/marketing', '/website/inquiries',
   '/gift-cards', '/furniture', '/furniture/new', '/design-agent', '/map',
   '/crm', '/crm/new', '/crm/pipeline', '/inventory', '/inventory?renewal=1&renewal=none', '/inventory/new', '/inventory/intake', '/inventory/website', '/inventory/online', '/inventory/locations', '/inventory/scan', '/inventory/labels', '/sales', '/sales/new', '/deliveries', '/tasks', '/suppliers', '/suppliers/orders/new',
@@ -24,7 +24,7 @@ const PAGES = [
 ]
 
 // Only the local login; every source and Supabase variable is blanked so nothing real is reached.
-const blank = Object.fromEntries(Object.keys(process.env).filter((k) => /SUPABASE|WEBSITE_|GIFT_CARDS_|FURNITURE_|DESIGN_AGENT_|MAP_|GA4_|GITHUB_TOKEN|VERCEL_TOKEN|ANTHROPIC|SENDGRID/.test(k)).map((k) => [k, '']))
+const blank = Object.fromEntries(Object.keys(process.env).filter((k) => /SUPABASE|WEBSITE_|GIFT_CARDS_|FURNITURE_|DESIGN_AGENT_|MAP_|GA4_|GOOGLE_|GITHUB_TOKEN|VERCEL_TOKEN|ANTHROPIC|SENDGRID/.test(k)).map((k) => [k, '']))
 const server = spawn('npx', ['next', 'dev', '-p', String(PORT)], {
   env: { ...process.env, ...blank, CC_DEV_PASSWORD: PASSWORD, CC_SESSION_SECRET: 's'.repeat(40), NEXT_TELEMETRY_DISABLED: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],

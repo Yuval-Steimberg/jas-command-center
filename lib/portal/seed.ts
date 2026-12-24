@@ -4,7 +4,7 @@ import type { Permission } from '@/lib/auth/rbac'
 /**
  * The portal's first set of categories and actions (spec page 3, adjusted to
  * what exists, see the plan). The SAME rows are inserted by
- * supabase/migrations/0014_portal.sql, 0015_portal_gift_cards.sql and 0017_portal_change_chat.sql (a test
+ * supabase/migrations/0014_portal.sql, 0015, 0017, 0019, 0020 and 0022_portal_urban.sql (a test
  * keeps them in step); after
  * that, link management edits the database and this file only serves the
  * local development login and a database the migration has not reached yet.
@@ -49,6 +49,8 @@ export const SEED_ACTIONS: PortalAction[] = [
   act('volunteers', 6, 'volunteer-reminder', 'תזכורת למתנדבים', 'מייל שבועי למי שמשובץ, והודעה לקבוצה', '/schedule/remind', 'volunteers:read_pii'),
   act('volunteers', 5, 'volunteer-absence', 'קישור לדיווח היעדרות', 'למתנדבים: נכנסים מהטלפון ומדווחים שלא יגיעו', 'app:volunteers/my', 'volunteers:read', 'customer'),
 
+  // 0022 (owner's spec, 2026-12-24): the urban renewal work plan, from the projects sheet. First in the card.
+  act('mapping', 0, 'urban-renewal', 'התחדשות עירונית', 'תוכנית עבודה לפי מכתבי הפינוי: יזמים, פרויקטים ומשימות', '/portal/urban', 'urban:read'),
   act('mapping', 1, 'map-apartment', 'מיפוי דירה', 'אפליקציית השטח: צילום ותיעוד בתוך הדירה', 'app:furniture', 'furniture:read'),
   act('mapping', 2, 'projects', 'פרויקטים והתקדמות', 'כמה נאסף בכל בניין ומה נשאר', '/furniture', 'furniture:read'),
   act('mapping', 3, 'project-new', 'פרויקט חדש', 'פתיחת בניין לפינוי עם כל הדירות', '/furniture/new', 'furniture:write', 'manager'),

@@ -1,8 +1,8 @@
 import 'server-only'
-import { createSign } from 'node:crypto'
 import { z } from 'zod'
 import { env } from '@/lib/env'
 import { SourceError } from '../http'
+import { googleAccessToken, parseServiceAccount } from '../google/auth'
 import { notConfigured, readSource } from '../read'
 import type { SourceResult } from '../types'
 
@@ -15,36 +15,7 @@ import type { SourceResult } from '../types'
  * zero rows, which is shown as "no data", not as zero visitors.
  */
 
-const serviceAccount = z.object({ client_email: z.string().email(), private_key: z.string().includes('PRIVATE KEY'), token_uri: z.string().url().optional() })
-
-/** Accepts the key file as pasted JSON or base64 of it. */
-export function parseServiceAccount(raw: string): z.infer<typeof serviceAccount> {
-  const text = raw.trim().startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8')
-  return serviceAccount.parse(JSON.parse(text))
-}
-
-const b64url = (s: string | Buffer) => Buffer.from(s).toString('base64url')
-
-let token: { value: string; expires: number; email: string } | null = null
-
-async function accessToken(sa: z.infer<typeof serviceAccount>): Promise<string> {
-  if (token && token.email === sa.client_email && token.expires > Date.now() + 60_000) return token.value
-  const now = Math.floor(Date.now() / 1000)
-  const aud = sa.token_uri ?? 'https://oauth2.googleapis.com/token'
-  const claims = { iss: sa.client_email, scope: 'https://www.googleapis.com/auth/analytics.readonly', aud, iat: now, exp: now + 3600 }
-  const unsigned = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(claims))}`
-  const signature = createSign('RSA-SHA256').update(unsigned).sign(sa.private_key)
-  const res = await fetch(aud, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(signature)}` }),
-    signal: AbortSignal.timeout(10_000),
-  })
-  const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string }
-  if (!res.ok || !body.access_token) throw new SourceError(`Google sign-in failed: ${body.error_description ?? `HTTP ${res.status}`}`, res.status, null)
-  token = { value: body.access_token, expires: Date.now() + (body.expires_in ?? 3600) * 1000, email: sa.client_email }
-  return token.value
-}
+export { parseServiceAccount }
 
 const report = z.object({
   rows: z.array(z.object({ dimensionValues: z.array(z.object({ value: z.string() })).optional(), metricValues: z.array(z.object({ value: z.string() })) })).optional(),
@@ -92,7 +63,7 @@ export async function getMapTraffic(days = 28): Promise<SourceResult<MapTraffic>
     } catch {
       throw new SourceError('GA4_SERVICE_ACCOUNT_JSON is not a service-account key file (needs client_email and private_key)', null, null)
     }
-    const bearer = await accessToken(sa)
+    const bearer = await googleAccessToken(sa, 'https://www.googleapis.com/auth/analytics.readonly')
     const current = { startDate: `${days - 1}daysAgo`, endDate: 'today' }
     const previous = { startDate: `${2 * days - 1}daysAgo`, endDate: `${days}daysAgo` }
     const metrics = METRICS.map((name) => ({ name }))
