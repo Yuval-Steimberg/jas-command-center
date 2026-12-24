@@ -397,3 +397,19 @@ From iad1 every database call cost 220–640 ms and a page or sale makes several
 browser (Israel) pays one longer hop per request instead. Calls to the website / gift card endpoints (US) and Grow (Israel) got
 ~100–150 ms slower each. If the database ever moves (e.g. Frankfurt), move this with it (fra1). The production check's timing run
 prints the live region and the per-step timings of recent sales.
+
+Urban renewal (`/portal/urban`, `lib/urban/model.ts` pure, `lib/integrations/urban/sheet.ts`, migration `0022_portal_urban.sql`; Yael's spec 2026-12-24):
+- Source = the owner's Google Sheet "המארגנים - מרתון יזמים פינוי פירוק בינוי - JAS", tab "לפי מועד מכתב פינוי" (`URBAN_SHEET_ID` /
+  `URBAN_SHEET_TAB` override the defaults). Read through the Sheets API with a service account (`GOOGLE_SERVICE_ACCOUNT_JSON`, falls
+  back to `GA4_SERVICE_ACCOUNT_JSON`; JWT in `lib/integrations/google/auth.ts`, shared with GA4). The sheet must be shared with its
+  client_email as EDITOR. Nothing is stored here: 2-minute cache, "רענון מהגיליון" reads now.
+- Columns by HEADER text (`mapColumns`), typos of the live sheet included ("יבפועל", "ירןוקה"); column J only as a fallback for the
+  letter date. No project-name column: a project is named by its address (כתובת). A row with only a developer is the relationship,
+  not a project (`isProject`). Dates: "5-26" = month, a serial on the 1st = month (Sheets stores a typed "1/27" so), a bare 2027 =
+  year; a coarse date is never pinned to a month (own plan section, "משוער"), and never makes a task.
+- `urban:read` = shared columns (developer, city, address, apartments, status, both dates, green consultant, institute); `urban:internal`
+  (owner) = every other column (price per apartment, income, responsibility, payment date, notes), stripped by `visibleProject` before
+  rendering. `urban:write` (owner) = "הוספת פרויקט או יזם": ONE appended row (`values:append`, RAW, INSERT_ROWS) under the sheet's
+  own headers, months written "M-YY" like the sheet; audited `urban.add_row`.
+- Tasks (`upcomingTasks`) are worded from the dates only (letter / evacuation in the next month, letter the month after), grouped by
+  developer, skipping done / "לא מעוניינים". Never add a rule the sheet does not state.

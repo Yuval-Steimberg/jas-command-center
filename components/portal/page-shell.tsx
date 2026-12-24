@@ -3,15 +3,17 @@ import { ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
 /** A Hebrew portal page: the way back, a title, one sentence on what the page is for. */
-export function PortalPage({ title, intro, back = { href: '/portal', label: 'חזרה לפורטל' }, actions, children }: {
+export function PortalPage({ title, intro, back = { href: '/portal', label: 'חזרה לפורטל' }, actions, wide, children }: {
   title: string
+  /** A page with a wide table (urban renewal's projects): the full portal width instead of a reading column. */
+  wide?: boolean
   intro?: React.ReactNode
   back?: { href: string; label: string }
   actions?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={cn('mx-auto', wide ? 'max-w-6xl' : 'max-w-3xl')}>
       <Link href={back.href} className="-ms-2 mb-3 inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-sm text-muted hover:bg-sunken hover:text-ink">
         <ArrowRight aria-hidden className="size-4" />
         {back.label}

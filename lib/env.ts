@@ -87,6 +87,16 @@ export function env() {
       replyTo: read('VOLUNTEER_REPLY_TO'),
       teamPhone: read('VOLUNTEER_TEAM_PHONE') ?? '058-787-6549',
     },
+    /**
+     * Urban renewal projects (/portal/urban): the owner's Google Sheet, tab "לפי מועד מכתב פינוי", through the
+     * Sheets API with a service account. The sheet must be shared with that account's client_email as an
+     * EDITOR (adding a project appends a row). Any service-account key works; GA4's is reused when it is the only one.
+     */
+    urban: {
+      sheetId: read('URBAN_SHEET_ID') ?? '1-I-ioplIL-0hhl_Wt9YqfIgCS9gFv8wwdWVAwZpONrA',
+      tab: read('URBAN_SHEET_TAB') ?? 'לפי מועד מכתב פינוי',
+      serviceAccount: read('GOOGLE_SERVICE_ACCOUNT_JSON') ?? read('GA4_SERVICE_ACCOUNT_JSON'),
+    },
     /** Alert and report emails, through SendGrid (justasecond.co.il is domain-authenticated there). Unset = nothing is sent. */
     email: { sendgridKey: read('SENDGRID_API_KEY'), from: read('ALERT_EMAIL_FROM'), cronSecret: read('CRON_SECRET') },
     /** Production deployment status (read-only use; Vercel tokens are scoped per team). */

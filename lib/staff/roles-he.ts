@@ -32,6 +32,9 @@ const CAPABILITIES: [Permission, string][] = [
   ['website:write', 'משנה את האתר: מוצרים, טקסטים ומבצעים'],
   ['website:read_pii', 'קורא/ת הודעות שהגיעו מהאתר'],
   ['map:write', 'עורך/ת את המפה השכונתית'],
+  ['urban:internal', 'רואה את המידע הפנימי בפרויקטי ההתחדשות העירונית'],
+  ['urban:write', 'מוסיף/ה פרויקטים ויזמים להתחדשות העירונית'],
+  ['urban:read', 'רואה את פרויקטי ההתחדשות העירונית ותוכנית העבודה'],
   ['users:manage', 'מנהל/ת את הצוות וההרשאות'],
   ['portal:manage', 'משנה את הכפתורים בפורטל'],
 ]
@@ -41,6 +44,7 @@ export function roleCapabilitiesHe(role: Role, overrides?: PermissionOverrides):
   for (const [p, text] of CAPABILITIES) {
     // "sees projects" says nothing new next to "runs projects".
     if (p === 'furniture:read' && can(role, 'furniture:write', overrides)) continue
+    if (p === 'urban:read' && can(role, 'urban:internal', overrides)) continue
     if (can(role, p, overrides)) out.push(text)
   }
   return out
