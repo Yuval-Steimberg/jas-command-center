@@ -45,6 +45,8 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const designAgent = !asRole && usesDesignAgent(s.user.email)
   // שינוי באתר בשיחה: a fixed card for the owner (site-chat-access.ts), like the design agent's.
   const siteChat = !asRole && usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
+  // התחדשות עירונית: a fixed card, first on the home (owner, 2026-12-24), so the work plan is one tap on a phone too.
+  const urban = can(role, 'urban:read', asRole ? undefined : s.overrides)
   const name = firstName(s.user.name)
 
   return (
@@ -119,8 +121,20 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
             </Suspense>
           </div>
         ) : null}
-        {categories.length || designAgent || siteChat ? (
+        {categories.length || urban || designAgent || siteChat ? (
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            {urban ? (
+              <li className="col-span-2 flex min-w-0 flex-col rounded-lg border border-forest/40 bg-surface shadow-card lg:col-span-3">
+                <Link href="/portal/urban" className="group flex min-h-20 items-center gap-3 rounded-lg p-4 hover:bg-sunken">
+                  <CategoryIcon icon="mapping" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-bold leading-tight text-ink">התחדשות עירונית</span>
+                    <span className="mt-1 block text-xs text-muted sm:text-sm">תוכנית העבודה לפי מכתבי הפינוי</span>
+                  </span>
+                  <ChevronLeft aria-hidden className="size-5 shrink-0 text-forest" />
+                </Link>
+              </li>
+            ) : null}
             {categories.map((c) => (
               <li key={c.id} className="flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card">
                 <Link href={`/portal/c/${c.id}`} className="group flex min-h-28 flex-col gap-3 rounded-lg p-4 hover:bg-sunken sm:min-h-0 sm:flex-row sm:items-center">
