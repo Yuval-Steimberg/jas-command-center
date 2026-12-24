@@ -399,6 +399,8 @@ browser (Israel) pays one longer hop per request instead. Calls to the website /
 prints the live region and the per-step timings of recent sales.
 
 Urban renewal (`/portal/urban`, `lib/urban/model.ts` pure, `lib/integrations/urban/sheet.ts`, migration `0022_portal_urban.sql`; Yael's spec 2026-12-24):
+- Way in: a fixed card, first on the portal home, for `urban:read` (owner, 2026-12-24). It needs no migration; 0022 only adds the same
+  link to the category and the search.
 - Source = the owner's Google Sheet "המארגנים - מרתון יזמים פינוי פירוק בינוי - JAS", tab "לפי מועד מכתב פינוי" (`URBAN_SHEET_ID` /
   `URBAN_SHEET_TAB` override the defaults). Read through the Sheets API with a service account (`GOOGLE_SERVICE_ACCOUNT_JSON`, falls
   back to `GA4_SERVICE_ACCOUNT_JSON`; JWT in `lib/integrations/google/auth.ts`, shared with GA4). The sheet must be shared with its
