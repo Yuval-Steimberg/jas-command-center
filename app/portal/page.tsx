@@ -18,6 +18,7 @@ import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { seesOwnerPanels } from '@/lib/portal/attention-access'
 import { usesDesignAgent } from '@/lib/portal/design-agent-access'
 import { usesSiteChat } from '@/lib/portal/site-chat-access'
+import { WeeklyCard, WeeklyCardSkeleton } from '@/components/portal/weekly-card'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,6 +48,9 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const siteChat = !asRole && usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
   // התחדשות עירונית: a fixed card, first on the home (owner, 2026-12-24), so the work plan is one tap on a phone too.
   const urban = can(role, 'urban:read', asRole ? undefined : s.overrides)
+  // הסיכום השבועי: a fixed card for the whole team (owner's request, 2026-12-25), the latest week named on it.
+  const weekly = can(role, 'weekly:read', asRole ? undefined : s.overrides)
+  const weeklyWrite = !asRole && can(s.user.role, 'weekly:write', s.overrides)
   const name = firstName(s.user.name)
 
   return (
@@ -121,7 +125,7 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
             </Suspense>
           </div>
         ) : null}
-        {categories.length || urban || designAgent || siteChat ? (
+        {categories.length || urban || weekly || designAgent || siteChat ? (
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             {urban ? (
               <li className="col-span-2 flex min-w-0 flex-col rounded-lg border border-forest/40 bg-surface shadow-card lg:col-span-3">
@@ -133,6 +137,13 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
                   </span>
                   <ChevronLeft aria-hidden className="size-5 shrink-0 text-forest" />
                 </Link>
+              </li>
+            ) : null}
+            {weekly ? (
+              <li className="col-span-2 flex min-w-0 flex-col rounded-lg border border-line bg-surface shadow-card lg:col-span-3">
+                <Suspense fallback={<WeeklyCardSkeleton />}>
+                  <WeeklyCard write={weeklyWrite} />
+                </Suspense>
               </li>
             ) : null}
             {categories.map((c) => (

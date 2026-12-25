@@ -25,6 +25,7 @@ import {
   type LucideIcon,
   Palette,
   Building2,
+  Newspaper,
 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
@@ -64,6 +65,8 @@ export default async function GuidePage() {
   const manager = can(s.user.role, 'portal:manage', s.overrides)
   const urban = can(s.user.role, 'urban:read', s.overrides)
   const urbanWrite = can(s.user.role, 'urban:write', s.overrides)
+  const weekly = can(s.user.role, 'weekly:read', s.overrides)
+  const weeklyWrite = can(s.user.role, 'weekly:write', s.overrides)
   // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
   const today = seesOwnerPanels(s.user.role)
   const designAgent = usesDesignAgent(s.user.email)
@@ -79,6 +82,7 @@ export default async function GuidePage() {
     ['install', 'הפורטל כאפליקציה בטלפון'],
     ['faceid', 'כניסה עם Face ID'],
     ['forgot', 'שכחתי סיסמה'],
+    ...(weekly ? [['weekly', 'הסיכום השבועי'] as const] : []),
     ...(siteChat ? [['site-chat', 'שינוי באתר בשיחה'] as const] : []),
     ...(designAgent ? [['design-agent', 'סוכן העיצוב'] as const] : []),
     ...(manager ? [['manage', 'למנהלת הפורטל']] : []),
@@ -266,6 +270,25 @@ export default async function GuidePage() {
             </ol>
             {urbanWrite ? <p><B>הוספת פרויקט או יזם</B> כותבת שורה חדשה בסוף הגיליון עצמו, כך שאין צורך להקליד פעמיים.</p> : null}
             <Tip>מחיר לדירה, הכנסות, אחריות והערות הם מידע פנימי, ורק המנהלת רואה אותם. כל השאר רואים את פרטי הפרויקט והתאריכים.</Tip>
+          </Section>
+        ) : null}
+
+        {weekly ? (
+          <Section id="weekly" icon={Newspaper} title="הסיכום השבועי">
+            <p>פעם בשבוע מתפרסם סיכום קצר: מה קרה ב-JAS, מה הצליח ומה מחכה לנו. פותחים את <Link href="/portal/weekly" className="font-bold text-forest underline underline-offset-4">הסיכום השבועי</Link> בדף הבית של הפורטל. סיכום חדש מסומן <B>חדש</B>, והשבועות הקודמים נמצאים מתחתיו.</p>
+            <p><B>הורדה כ-PDF / הדפסה</B> פותח את חלון ההדפסה של הדפדפן. כדי לקבל קובץ, בוחרים שם <B>שמירה כ-PDF</B>.</p>
+            {weeklyWrite ? (
+              <>
+                <p><B>איך מכינים סיכום</B>:</p>
+                <ol>
+                  <li>לוחצים <B>סיכום חדש</B>, בוחרים את השבוע, לוחצים על המיקרופון ומספרים על השבוע במילים שלכם. אפשר גם לכתוב, או לתקן את מה שנרשם.</li>
+                  <li>לוחצים <B>הכנת הסיכום</B>. תוך פחות מדקה Claude מסדר את הדברים לסיכום עם כותרת, נושאים ומספרים.</li>
+                  <li>קוראים ומתקנים. מספר שלא נאמר בהקלטה מסומן בצהוב, כדי שלא יתפרסם מספר שגוי.</li>
+                  <li>לוחצים <B>פרסום לצוות</B>. עד אז רק אתם רואים את הטיוטה.</li>
+                </ol>
+                <Tip>מה שנאמר נשמר בטלפון עד שהסיכום מוכן, כך שחיבור שנפל לא מוחק הקלטה. ההקלטה עצמה לא מוצגת לצוות, רק הסיכום.</Tip>
+              </>
+            ) : null}
           </Section>
         ) : null}
 
