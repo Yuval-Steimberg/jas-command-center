@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck } from 'lucide-react'
+import { ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck, Undo2 } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can, ROLE_LABELS_HE, type Permission } from '@/lib/auth/rbac'
 import { loadOps } from '@/lib/ops/guard'
@@ -56,6 +56,11 @@ export default async function ShopHome({ searchParams }: { searchParams?: { view
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
+          {sell ? (
+            <Link href="/shop/return" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
+              <Undo2 aria-hidden className="h-4 w-4 text-forest" />החזרת פריט
+            </Link>
+          ) : null}
           <Link href="/shop/labels/due" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
             <Tag aria-hidden className="h-4 w-4 text-forest" />תוויות להדפסה
           </Link>

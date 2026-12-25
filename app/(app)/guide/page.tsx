@@ -51,7 +51,7 @@ const FLOWS: Flow[] = [
       { title: 'Add the items', body: 'Scan each label or search by name or code.', href: '/shop/sell', permission: 'inventory:financial' },
       { title: 'Take payment', body: 'Record cash, card or transfer. A sale sells every item in it or none.' },
       { title: 'Hand over now or later', body: 'Items not taken today wait under Deliveries until they leave the shop.', href: '/shop/deliveries', permission: 'inventory:read' },
-      { title: 'Returns', body: 'Open the sale and return the item from there; the refund is recorded as a payment back.', href: '/sales', permission: 'inventory:read' },
+      { title: 'Returns', body: 'In shop mode, "החזרת פריט" on the home screen (or on a sold item\'s page): find the item, pick why and how the money goes back, one tap. The item, the sale, the figures and the refund are all updated. From the console, open the sale and return it there.', href: '/shop/return', permission: 'inventory:financial' },
     ],
   },
   {

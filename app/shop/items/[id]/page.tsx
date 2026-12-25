@@ -3,7 +3,7 @@ import { QueueButton } from '@/components/shop/label-queue'
 import { renewalLabel } from '@/lib/inventory/renewal'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
-import { Printer, ShoppingBag } from 'lucide-react'
+import { Printer, ShoppingBag, Undo2 } from 'lucide-react'
 import { Thumb } from '@/components/shop/bits'
 import { ItemStatusChip } from '@/components/ops/ui'
 import { ItemForm } from '@/components/inventory/item-form'
@@ -60,6 +60,8 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
   // Empty facts are left out rather than printed as a column of dashes; location always shows, because "where is it" is the question.
   const row = (k: string, v: React.ReactNode, always = false) => (v || always ? <><dt className="text-muted">{k}</dt><dd dir="auto" className="text-ink">{v || 'לא צוין'}</dd></> : null)
   const sellable = allowed('sell_in_store', item.status) && item.quantity > 0 && may('inventory:financial')
+  // Sold (in the shop, on the website, or a lot with units still out with a customer): one tap to the return form.
+  const returnable = may('inventory:financial') && (!!kept || item.status === 'sold' || item.status === 'delivered')
 
   return (
     <div className="flex flex-col gap-4">
@@ -78,10 +80,11 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
             </div>
           </div>
           <p className="num text-3xl font-bold text-ink">{item.priceMinor != null ? formatAgorot(item.priceMinor) : <span className="text-lg font-medium text-muted">ללא מחיר</span>}{item.priceApproved === false ? <span className="ms-2 text-sm font-normal text-warn">הערכת AI, לא אושר</span> : null}</p>
-          {sellable || kept ? (
+          {sellable || kept || returnable ? (
             <div className="flex flex-col gap-2 sm:flex-row">
               {sellable ? <Link href={`/shop/sell?item=${item.id}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand px-8 text-base font-bold text-forest transition-colors duration-150 hover:bg-brand-pressed hover:text-cream"><ShoppingBag aria-hidden className="h-5 w-5" />מכירת הפריט</Link> : null}
               {kept ? <Link href={`/shop/sales/${kept.saleId}`} className="inline-flex h-12 items-center justify-center rounded-full border border-line px-6 text-base font-medium hover:bg-sunken">פתיחת המכירה</Link> : null}
+              {returnable ? <Link href={`/shop/return?q=${encodeURIComponent(item.sku)}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-line px-6 text-base font-medium hover:bg-sunken"><Undo2 aria-hidden className="h-5 w-5" />החזרת הפריט</Link> : null}
             </div>
           ) : null}
           <div className="flex flex-wrap gap-2"><Link href={`/shop/labels?ids=${item.id}&print=1`} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium hover:bg-sunken"><Printer aria-hidden className="h-4 w-4" />הדפסת תווית</Link><QueueButton id={item.id} autoAdd={searchParams?.new === '1'} /></div>

@@ -2,7 +2,6 @@
 
 import { fromHebrewLayout } from '@/lib/inventory/scan-code'
 import { redirect } from 'next/navigation'
-import { waitUntil } from '@vercel/functions'
 import { z } from 'zod'
 import { requirePermission, userCan, type CurrentUser } from '@/lib/auth/session'
 import { audit } from '@/lib/audit/audit'
@@ -16,6 +15,7 @@ import { CONDITION_OF_RENEWAL, parseRenewalLevel } from '@/lib/inventory/renewal
 import { PLACE_NEW, isPlace, matchNamed, matchPlace } from '@/lib/inventory/places'
 import { ITEM_CATEGORIES } from '@/lib/inventory/categories'
 import { openSaleOf } from '@/lib/sales/service'
+import { publishInBackground } from '@/lib/inventory/publish-background'
 import {
   adoptWebsiteProducts, copyDrivePhotosMany, createManualItem, hideWebsiteProducts, listManyOnWebsite, disposeItem, editItem, intakeFromFurniture, listOnWebsite, markDelivered, moveItem, releaseItem, reserveItem, returnItem, sellInStore, setListingPublished, setShownOnWebsite,
   autoPublishDue, publishIfReady, remakeCatalogPhoto, setCatalogPhotoOff,
@@ -206,41 +206,6 @@ export async function createItemAction(_p: ActionState, f: FormData): Promise<Ac
   if (wanted) await publishInBackground(createdId)
   // ?new=1: a new item needs a label, so the shop page puts it in the A4 print queue by itself.
   redirect(shop ? `/shop/items/${createdId}?new=1` : `/inventory/${createdId}`)
-}
-
-/**
- * The automatic website step of a new item, after the response (`waitUntil`; locally the promise
- * simply runs on). The person is resolved now, while the request still has its cookies. Audited
- * like `autoPublishAfter`, only when it really publishes, but never through `runAct`: refreshing
- * pages (`revalidatePath`) is not possible once the response has gone. A listing that loses a
- * race (the item was sold meanwhile) is refused by the version check in listOnWebsite, which
- * removes its draft; the hourly step retries anything left waiting.
- */
-async function publishInBackground(id: string) {
-  let u: CurrentUser
-  try {
-    u = await requirePermission('inventory:write')
-  } catch {
-    return
-  }
-  const job = (async () => {
-    const due = await autoPublishDue(id).catch(() => false)
-    if (!due) return
-    try {
-      await audit(u, { action: 'inventory.website_auto', product: 'inventory', target: `item:${id}`, outcome: 'requested', detail: { background: true } })
-    } catch {
-      return // no audit row = no publish; the hourly step will do it
-    }
-    let outcome: { ok: boolean; message: string; warning?: string }
-    try {
-      const p = await publishIfReady(id, actorOf(u))
-      outcome = p.state === 'failed' ? { ok: false, message: p.message } : { ok: true, message: p.message, warning: p.state === 'listed' ? p.warning : undefined }
-    } catch (e) {
-      outcome = { ok: false, message: `Not changed: ${errText(e)}` }
-    }
-    await audit(u, { action: 'inventory.website_auto', product: 'inventory', target: `item:${id}`, outcome: outcome.ok ? 'succeeded' : 'failed', detail: { background: true, message: outcome.message, ...(outcome.warning ? { warning: outcome.warning } : {}) } }).catch(() => {})
-  })()
-  waitUntil(job)
 }
 
 /**
