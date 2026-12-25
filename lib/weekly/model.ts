@@ -211,3 +211,32 @@ export function reportFromForm(form: Record<string, string>): { ok: true; report
 export function visibleTo(r: Pick<WeeklyRecord, 'status'>, canWrite: boolean): boolean {
   return r.status === 'published' || canWrite
 }
+
+/** One person's opens of one summary (migration 0024). */
+export interface WeeklyOpen {
+  profileId: string
+  firstOpenedAt: string
+  lastOpenedAt: string
+  opens: number
+}
+
+export interface Reader {
+  id: string
+  name: string
+}
+
+/**
+ * Who opened a summary and who has not yet, for the owner. `team` = the
+ * people expected to read it (active staff who do not write summaries);
+ * anyone who opened it is listed even if no longer on the team. Names only
+ * come from the staff list; an id the list does not know is "איש צוות".
+ */
+export function readersOf(opens: WeeklyOpen[], staff: Reader[] | null, team: Reader[] | null) {
+  const names = new Map((staff ?? []).map((p) => [p.id, p.name]))
+  const opened = [...opens]
+    .sort((a, b) => a.firstOpenedAt.localeCompare(b.firstOpenedAt))
+    .map((o) => ({ ...o, name: names.get(o.profileId) || 'איש צוות' }))
+  const seen = new Set(opens.map((o) => o.profileId))
+  const notOpened = team ? team.filter((p) => !seen.has(p.id)).map((p) => p.name).sort((a, b) => a.localeCompare(b, 'he')) : null
+  return { opened, notOpened, teamSize: team ? team.length : null }
+}

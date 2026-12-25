@@ -428,5 +428,9 @@ Weekly summary (`/portal/weekly`, `lib/weekly/`, migration `0023_weekly_reports.
   The model fills text fields (title, headline, sections, figures); `WeeklyReportSheet` draws the brand. Never model HTML.
 - Publishing needs every figure's number to appear in what was said (`ungroundedFigures`, digits + Hebrew number words) or a tick that it
   was checked. Edits/publish are conditional on `updated_at`; only drafts can be deleted. Audited `weekly.draft|edit|publish|unpublish|delete`.
+- Opens (migration `0024_weekly_reads.sql`, owner 2026-12-25): the page itself beacons `/api/portal/weekly-open` once on screen (never a
+  prefetch); readers only (not `weekly:write`), published only (checked in SQL `cc_weekly_open`, atomic upsert: first/last open + count).
+  Writers see "נפתח על ידי N מתוך M" + names + who has not opened (`readersOf`, team = active staff without weekly:write) and counts on
+  the list. Staff are told on the page that opens are recorded by name. An OPEN, never "read"; opens before 0024 are unknown.
 - `weekly:read` = every role (scheduler too); `weekly:write` = owner. The transcript is shown only to writers. PDF = the browser's print
   ("Save as PDF", one A4 page, title names the week). No CC speech-to-text key exists (Claude has no audio input); browser speech is it.

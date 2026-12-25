@@ -9,6 +9,8 @@ import { visibleTo, weekLabel } from '@/lib/weekly/model'
 import { Notice, PortalPage, pillQuiet } from '@/components/portal/page-shell'
 import { WeeklyReportSheet } from '@/components/portal/weekly-report'
 import { PrintButton } from '@/components/portal/print-button'
+import { WeeklyOpenBeacon } from '@/components/portal/weekly-open'
+import { WeeklyReaders } from '@/components/portal/weekly-readers'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,7 +60,14 @@ export default async function WeeklyReportPage({ params, searchParams }: { param
       </div>
       {searchParams?.published ? <div className="mb-4 print:hidden"><Notice tone="info">פורסם. כל הצוות רואה את הסיכום בפורטל.</Notice></div> : null}
       {record.status === 'draft' ? <div className="mb-4 print:hidden"><Notice tone="info">זו טיוטה: הצוות עוד לא רואה אותה. מפרסמים ממסך העריכה.</Notice></div> : null}
+      {write && record.status === 'published' ? <WeeklyReaders reportId={record.id} /> : null}
       <WeeklyReportSheet record={record} />
+      {record.status === 'published' && !write ? (
+        <>
+          <WeeklyOpenBeacon id={record.id} />
+          <p className="mt-3 text-center text-xs text-muted print:hidden">פתיחת הסיכום נרשמת בשמך, כדי שנדע שהוא הגיע לכולם.</p>
+        </>
+      ) : null}
       {/* Printed / saved as PDF: A4, the sheet's own colours, no browser header or footer, no portal frame around it. */}
       <style>{`@media print { @page { size: A4; margin: 10mm } html, body { background: #fff !important } main { padding: 0 !important; max-width: none !important } [data-weekly-report] { -webkit-print-color-adjust: exact; print-color-adjust: exact } }`}</style>
     </div>
