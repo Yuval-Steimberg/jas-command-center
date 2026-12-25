@@ -11,7 +11,8 @@ import { z } from 'zod'
  * these fields, so it can never change the look, and it never writes HTML.
  */
 
-export const LIMITS = { title: 80, headline: 400, heading: 60, item: 400, items: 12, sections: 8, figures: 8, label: 60, value: 40, transcript: 30_000 } as const
+// Room for a full written report (the owner's own, 25.12.2026: 9 chapters, 17 topics); Claude is still asked for 2-6 topics.
+export const LIMITS = { title: 80, headline: 400, heading: 80, item: 700, items: 20, sections: 20, figures: 8, label: 60, value: 40, transcript: 30_000 } as const
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
