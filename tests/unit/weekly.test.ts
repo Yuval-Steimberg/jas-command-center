@@ -45,11 +45,11 @@ describe('weekly summary: the model answer', () => {
   })
 
   it('trims to the limits instead of refusing, drops empty parts, and refuses nothing-to-show', () => {
-    const many = { title: 'x'.repeat(200), headline: 'a', sections: [{ heading: 'h', items: Array.from({ length: 30 }, (_, i) => `שורה ${i}`) }, { heading: '', items: ['x'] }, { heading: 'ריק', items: [] }], figures: [{ label: 'a', value: '' }] }
+    const many = { title: 'x'.repeat(200), headline: 'a', sections: [{ heading: 'h', items: Array.from({ length: 40 }, (_, i) => `שורה ${i}`) }, { heading: '', items: ['x'] }, { heading: 'ריק', items: [] }], figures: [{ label: 'a', value: '' }] }
     const out = clampReport(many)!
     expect(out.title.length).toBe(80)
     expect(out.sections).toHaveLength(1)
-    expect(out.sections[0]!.items).toHaveLength(12)
+    expect(out.sections[0]!.items).toHaveLength(20)
     expect(out.figures).toEqual([])
     expect(clampReport({ title: 'x', headline: '', sections: [], figures: [] })).toBeNull()
     expect(clampReport('nope')).toBeNull()

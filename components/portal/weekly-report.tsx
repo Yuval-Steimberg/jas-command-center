@@ -36,13 +36,14 @@ export function WeeklyReportSheet({ record }: { record: Pick<WeeklyRecord, 'week
           </ul>
         ) : null}
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 print:grid-cols-2">
+        {/* Paper: two flowing columns, so a long report fills each page instead of a grid row jumping to the next sheet. */}
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 print:block print:columns-2 print:gap-4">
           {report.sections.map((s, i) => (
-            <section key={i} className="break-inside-avoid rounded-lg border border-line bg-surface p-4 sm:p-5">
+            <section key={i} className="break-inside-avoid rounded-lg border border-line bg-surface p-4 sm:p-5 print:mb-4 print:p-3">
               <h2 className="text-lg font-bold text-forest">{s.heading}</h2>
               <ul className="mt-2 flex flex-col gap-1.5">
                 {s.items.map((it, j) => (
-                  <li key={j} className="flex gap-2.5 text-base leading-relaxed">
+                  <li key={j} className="flex gap-2.5 text-base leading-relaxed print:text-sm">
                     <span aria-hidden className="mt-[0.6em] size-1.5 shrink-0 rounded-full bg-sage-deep" />
                     <span>{it}</span>
                   </li>
