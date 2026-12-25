@@ -256,3 +256,37 @@ describe('discount and coupon code', () => {
     expect(await createShopSale({ contactId: null, note: null, lines: [line(a.id)], discountMinor: 50001, payment: null }, 'req-disc-3', actor)).toMatchObject({ ok: false, message: expect.stringContaining('larger') })
   })
 })
+
+describe('shop-mode return search (/shop/return)', () => {
+  it('lists items still with customers, finds one by code (Hebrew layout too), and offers the paid refund', async () => {
+    const { returnSearch } = await import('@/lib/sales/views')
+    const a = await item()
+    const b = await item({ title: 'מנורה' })
+    const r = await createShopSale({ contactId: null, note: null, lines: [line(a.id), line(b.id, { unitPriceMinor: 20000 })], payment: { amountMinor: 70000, method: 'card' as const } }, 'req-ret-1', actor)
+    expect(r).toMatchObject({ ok: true })
+    const all = await returnSearch('')
+    expect(all.candidates.map((c) => c.item.id).sort()).toEqual([a.id, b.id].sort())
+    const sku = (await getOpsStore().getItem(a.id))!.sku
+    const byCode = await returnSearch(sku)
+    expect(byCode.candidates).toHaveLength(1)
+    expect(byCode.candidates[0]!.sale).toMatchObject({ kept: 1, refunds: [50000], method: 'card' })
+    const onHebrewKeys = sku.replace(/^JAS/i, 'חשד')
+    expect((await returnSearch(onHebrewKeys)).candidates.map((c) => c.item.id)).toEqual([a.id])
+
+    const l = byCode.candidates[0]!.sale!
+    expect(await returnSaleUnits(l.lineId, 1, 0, null, 'פגם או נזק', actor)).toMatchObject({ ok: true })
+    const after = await returnSearch(sku)
+    expect(after.candidates).toHaveLength(0)
+    expect(after.inStock.map((i) => i.id)).toEqual([a.id])
+    // The lamp is still out; with the chair back, its refund is its own price.
+    expect((await returnSearch('מנורה')).candidates[0]!.sale).toMatchObject({ refunds: [20000] })
+  })
+  it('offers an item sold outside the till (no sale line) as a plain return', async () => {
+    const { returnSearch } = await import('@/lib/sales/views')
+    const a = await item({ title: 'ארון' })
+    await getOpsStore().applyItem(a.id, { version: a.version }, { status: 'sold', soldChannel: 'website', websiteOrderNumber: 'JAS-1001' }, { type: 'sell', actorEmail: actor.email })
+    const found = await returnSearch('ארון')
+    expect(found.candidates).toHaveLength(1)
+    expect(found.candidates[0]).toMatchObject({ sale: null, item: { soldChannel: 'website' } })
+  })
+})

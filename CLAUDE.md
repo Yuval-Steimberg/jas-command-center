@@ -225,6 +225,12 @@ Volunteers (`docs/VOLUNTEERS.md`, migration `0005_volunteers.sql`, `lib/voluntee
 Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`, `lib/sales/`, `app/shop/`):
 - A sale sells every line or none (SQL `cc_sale_create`: item locks, replay by request id); returns only through `cc_sale_return`.
   Payments are hand-recorded and a refund is a negative payment; `saleMoney` is the one definition of due/paid/balance.
+- Returns in shop mode (`/shop/return`, yuval 2026-12-25; home pill "החזרת פריט" + "החזרת הפריט" on a sold item's page): find by scan /
+  code / name (`returnSearch` in `lib/sales/views.ts`), one form = units + reason chip + refund method, one tap (`shopReturnAction`):
+  `returnSaleUnits` (same SQL as the sale page) → the refund THIS return adds (`refundAfterReturn`, `lib/sales/returns.ts`, pure, tested:
+  delta of the overpayment, so an unpaid sale owes nothing and a kept-money return is never swept into a later one) recorded as a negative
+  payment → `publishInBackground` for an item marked for the website. Money itself goes back by hand (till / terminal / Grow), never by us.
+  An item sold outside the till (website order, pre-0006) comes back through `returnItem`, no refund recorded.
 - Listed items: website stock first (`shiftWebsiteStock`, compare-and-set), undone if the sale is refused. A shop sale needs only
   `inventory:financial`.
 - `/shop` is Hebrew, RTL, for the counter; it shares components with the console (`components/sales/`, `components/inventory/item-form.tsx`).

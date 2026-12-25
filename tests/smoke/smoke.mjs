@@ -19,7 +19,7 @@ const PAGES = [
   '/crm', '/crm/new', '/crm/pipeline', '/inventory', '/inventory?renewal=1&renewal=none', '/inventory/new', '/inventory/intake', '/inventory/website', '/inventory/online', '/inventory/locations', '/inventory/scan', '/inventory/labels', '/sales', '/sales/new', '/deliveries', '/tasks', '/suppliers', '/suppliers/orders/new',
   '/volunteers', '/volunteers/activities', '/volunteers/activities/new', '/volunteers/calendar', '/volunteers/calendar?view=month', '/volunteers/people', '/volunteers/reports',
   '/settings', '/settings/staff', '/settings/notifications',
-  '/shop', '/shop/sell', '/shop/new', '/shop/scan', '/shop/items', '/shop/items?renewal=1,2', '/shop/sales', '/shop/deliveries', '/shop/labels', '/shop/labels/due', '/shop/count',
+  '/shop', '/shop/sell', '/shop/new', '/shop/scan', '/shop/items', '/shop/items?renewal=1,2', '/shop/sales', '/shop/deliveries', '/shop/labels', '/shop/labels/due', '/shop/count', '/shop/return',
   '/schedule', '/schedule/team', '/schedule/remind', '/schedule/assistant', '/schedule/day/00000000-0000-4000-8000-00000000b002/2026-11-10',
 ]
 

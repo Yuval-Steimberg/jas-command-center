@@ -14,10 +14,10 @@ const TABS: Record<ShopTabKey, { href: string; label: string; icon: typeof Home 
   deliveries: { href: '/shop/deliveries', label: 'מסירות', icon: Truck },
 }
 
-/** Which tab a path belongs to: adding, scanning and labels are part of מלאי; checkout and a sale are part of מכירות. */
+/** Which tab a path belongs to: adding, scanning and labels are part of מלאי; checkout, a sale and a return are part of מכירות. */
 export function tabOf(path: string): ShopTabKey {
   if (path === '/shop') return 'home'
-  if (path.startsWith('/shop/sell') || path.startsWith('/shop/sales')) return 'sales'
+  if (path.startsWith('/shop/sell') || path.startsWith('/shop/sales') || path.startsWith('/shop/return')) return 'sales'
   if (path.startsWith('/shop/deliveries')) return 'deliveries'
   return 'items'
 }

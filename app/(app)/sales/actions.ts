@@ -9,8 +9,13 @@ import { runAct, formStr as str, formShekels, type ActionState } from '@/lib/ops
 import { runOpsSync } from '@/lib/sync/run'
 import { upsertContact } from '@/lib/crm/service'
 import { moveDelivery } from '@/lib/deliveries/service'
-import { FULFILMENTS, MAX_COUPON, PAYMENT_METHODS, basketProblem } from '@/lib/sales/model'
-import { createShopSale, handOverLine, recordPayment, returnSaleUnits, setLineFulfilment } from '@/lib/sales/service'
+import { FULFILMENTS, MAX_COUPON, PAYMENT_METHODS, basketProblem, type PaymentMethod } from '@/lib/sales/model'
+import { refundAfterReturn, returnReason } from '@/lib/sales/returns'
+import { getSalesStore } from '@/lib/sales/store'
+import { returnItem } from '@/lib/inventory/service'
+import { publishInBackground } from '@/lib/inventory/publish-background'
+import { formatAgorot } from '@/lib/money'
+import { createShopSale, handOverLine, openSaleOf, recordPayment, returnSaleUnits, setLineFulfilment } from '@/lib/sales/service'
 import { cancelTerminalCharge, startTerminalCharge } from '@/lib/sales/terminal'
 import { stopwatch } from '@/lib/stopwatch'
 import type { Sale } from '@/lib/sales/model'
@@ -189,4 +194,81 @@ export async function terminalCancelAction(_p: ActionState, f: FormData): Promis
   const id = uuid.safeParse(f.get('chargeId'))
   if (!id.success) return { ok: false, message: 'Invalid request.' }
   return runAct('inventory', ['inventory:financial'], 'sale.terminal_cancel', `terminal_charge:${id.data}`, {}, () => cancelTerminalCharge(id.data), SALE_PATHS)
+}
+
+// ── Shop-mode return (/shop/return) ───────────────────────────────────────
+// One tap: the units go back to stock (same SQL as the sale page's return: line,
+// item and movement together, website stock raised for a listed lot), then the
+// refund the customer is owed is recorded on the sale, then a returned item
+// marked for the website goes back up by itself. Each step is its own audited write.
+
+const METHOD_HE: Record<PaymentMethod, string> = { cash: 'במזומן', card: 'באשראי', bit: 'בביט', transfer: 'בהעברה', grow_link: 'ב-Grow', other: 'בדרך אחרת' }
+const HOW_HE: Record<PaymentMethod, string> = {
+  cash: 'מוציאים את הכסף מהקופה.',
+  card: 'את הזיכוי עצמו עושים במסוף האשראי או ב-Grow.',
+  bit: 'מחזירים בביט.',
+  transfer: 'מעבירים לחשבון הלקוח/ה.',
+  grow_link: 'את הזיכוי עצמו עושים ב-Grow.',
+  other: '',
+}
+const RETURN_PATHS = [...SALE_PATHS, '/shop/return']
+
+export async function shopReturnAction(_p: ActionState, f: FormData): Promise<ActionState> {
+  const reason = returnReason(str(f, 'reasonChoice', 60), str(f, 'reasonNote', 400))
+  if (!reason) return { ok: false, message: 'בחרו סיבה או כתבו במילים למה הפריט חזר.' }
+  const lineId = uuid.safeParse(f.get('lineId'))
+  const itemId = uuid.safeParse(f.get('itemId'))
+  if (!lineId.success) {
+    // Sold outside the till (website order, or a sale from before the shop sales tables): the item alone comes back.
+    const version = Number(f.get('version'))
+    if (!itemId.success || !Number.isInteger(version)) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
+    const open = await openSaleOf({ id: itemId.data }).catch(() => null)
+    if (open) return { ok: false, message: `הפריט נמכר בקופה במכירה ${open.detail.sale.number}. רעננו את הדף כדי להחזיר אותו דרך המכירה.` }
+    const r = await runAct('inventory', ['inventory:financial'], 'inventory.return', `item:${itemId.data}`, { reason, via: 'shop_return' }, (u) =>
+      returnItem(itemId.data, version, null, reason, actorOf(u)),
+    RETURN_PATHS)
+    if (!r.ok) return { ok: false, message: `ההחזרה לא נשמרה: ${r.message}` }
+    await publishInBackground(itemId.data)
+    const web = f.get('channel') === 'website'
+    return { ok: true, message: `הפריט חזר למלאי. ${web ? 'הוא נמכר באתר: את הזיכוי ללקוח/ה עושים ב-Grow.' : 'אם הלקוח/ה שילם/ה, מחזירים את הכסף בקופה או ב-Grow.'}` }
+  }
+
+  const units = Number(f.get('units') || 1)
+  const expect = Number(f.get('returned'))
+  const requestId = String(f.get('requestId') ?? '')
+  const refund = f.get('refund') === 'none' ? null : z.enum(PAYMENT_METHODS).safeParse(f.get('refund'))
+  if (!Number.isInteger(units) || units < 1 || requestId.length < 8 || (refund && !refund.success)) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
+  const method = refund?.success ? refund.data : null
+
+  // The refund is what this return adds to what the sale has overpaid, read from the sale as stored now
+  // (never from the browser), so it is never more than was paid and never sweeps up an earlier return.
+  const before = await getSalesStore().getLine(lineId.data).then((l) => (l ? getSalesStore().getSale(l.saleId) : null))
+  const owed = before ? refundAfterReturn(before.sale, before.lines, before.payments, lineId.data, units) : 0
+  const r = await runAct('inventory', ['inventory:financial'], 'sale.return', `sale_line:${lineId.data}`, { units, reason, via: 'shop_return' }, (u) =>
+    returnSaleUnits(lineId.data, units, Number.isInteger(expect) ? expect : null, null, reason, actorOf(u)),
+  RETURN_PATHS)
+  if (!r.ok) return { ok: false, message: `ההחזרה לא נשמרה: ${r.message}` }
+  const back = units === 1 ? 'הפריט חזר למלאי.' : `${units} יחידות חזרו למלאי.`
+  const warnings: string[] = r.warning ? [r.warning] : []
+  let money: string
+  const detail = before
+  if (!detail) {
+    money = 'בדקו את ההחזר הכספי בדף המכירה.'
+  } else if (owed === 0) {
+    money = 'אין כסף להחזיר: לא שולם על המכירה יותר ממה שנשאר בה.'
+  } else if (!method) {
+    money = `לא נרשם החזר כספי. אם מחזירים ${formatAgorot(owed)}, רושמים את זה בדף המכירה ${detail.sale.number}.`
+  } else {
+    const p = await runAct('inventory', ['inventory:financial'], 'sale.refund', `sale:${detail.sale.id}`, { amountMinor: -owed, method, via: 'shop_return' }, (u) =>
+      recordPayment(detail.sale.id, { amountMinor: -owed, method, note: `החזרה: ${reason}`.slice(0, 300) }, `${requestId}:${lineId.data}`, actorOf(u)),
+    RETURN_PATHS)
+    if (p.ok) money = `נרשם החזר של ${formatAgorot(owed)} ${METHOD_HE[method]}. ${HOW_HE[method]}`.trim()
+    else {
+      money = ''
+      warnings.push(`הפריט חזר, אבל ההחזר הכספי לא נרשם (${p.message}). רשמו אותו בדף המכירה ${detail.sale.number}.`)
+    }
+  }
+  const returnedItem = detail?.lines.find((l) => l.id === lineId.data)?.itemId
+  if (returnedItem) await publishInBackground(returnedItem)
+  return { ok: true, message: [back, money].filter(Boolean).join(' '), warning: warnings.join(' ') || undefined }
 }
