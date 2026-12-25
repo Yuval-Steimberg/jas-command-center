@@ -72,6 +72,12 @@ export type Permission =
   | 'urban:read'
   | 'urban:internal'
   | 'urban:write'
+  /**
+   * The weekly summary (/portal/weekly). `read` = open published summaries: the whole team. `write` = record,
+   * edit and publish them (owner): the summary speaks for the business, so it is published by its owner only.
+   */
+  | 'weekly:read'
+  | 'weekly:write'
 
 const all = (actions: readonly Action[], products: readonly Product[] = PRODUCTS): Permission[] =>
   products.flatMap((p) => actions.map((a) => `${p}:${a}` as Permission))
@@ -92,6 +98,8 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'urban:read',
     'urban:internal',
     'urban:write',
+    'weekly:read',
+    'weekly:write',
   ]),
   admin: new Set<Permission>([
     ...all(['read', 'read_pii', 'operate', 'write']),
@@ -102,6 +110,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'audit:read',
     'assistant:use',
     'urban:read',
+    'weekly:read',
   ]),
   operations_manager: new Set<Permission>([
     ...all(['read', 'operate']),
@@ -117,6 +126,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'integrations:read',
     'assistant:use',
     'urban:read',
+    'weekly:read',
   ]),
   project_manager: new Set<Permission>([
     'furniture:read',
@@ -135,6 +145,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'assistant:use',
     // Which buildings are coming: a project manager plans mapping from the eviction letters.
     'urban:read',
+    'weekly:read',
   ]),
   /**
    * Runs the volunteer programme: activities, shifts, assignments, attendance,
@@ -149,15 +160,16 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     'furniture:read',
     'map:read',
     'assistant:use',
+    'weekly:read',
   ]),
   /**
    * Runs a location's weekly volunteer schedule through /schedule and nothing
    * else. The role grants NO console permission: which location a scheduler
    * runs is a database grant (cc_vol_location_admins, migration 0011) that the
    * scheduling functions and RLS check themselves. The role only decides that
-   * their home is schedule mode.
+   * their home is schedule mode. `weekly:read`: the weekly summary is for the whole team.
    */
-  scheduler: new Set<Permission>([]),
+  scheduler: new Set<Permission>(['weekly:read']),
   /**
    * Works the shop floor through /shop: takes items in (photo, AI fields),
    * sells, records payments, hands over and takes returns, and adds customers.
@@ -178,8 +190,9 @@ export const DEFAULT_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
     // "לשאול" on the portal: questions about stock, holds and tasks. Tools are filtered by the permissions above,
     // so nothing about money totals, gift cards or other products is reachable. Revoke per deployment if unwanted.
     'assistant:use',
+    'weekly:read',
   ]),
-  viewer: new Set<Permission>([...all(['read']), 'inventory:reports', 'integrations:read', 'urban:read']),
+  viewer: new Set<Permission>([...all(['read']), 'inventory:reports', 'integrations:read', 'urban:read', 'weekly:read']),
 }
 
 /** Per-deployment overrides (stored in cc_role_permissions). `false` revokes a default. */

@@ -30,6 +30,7 @@ import { addDays, israelDate } from '@/lib/time'
 import { getOpsSnapshot } from '@/lib/ops/snapshot'
 import { getOpsStore } from '@/lib/ops'
 import { getLabelPrintStore } from '@/lib/inventory/label-prints'
+import { getWeeklyStore } from '@/lib/weekly/store'
 import { syncStatus } from '@/lib/sync/run'
 import { listIntakeCandidates } from '@/lib/integrations/furniture/intake'
 import { listWebsiteOrdersSince } from '@/lib/integrations/website/manage'
@@ -177,6 +178,14 @@ export async function runSelfCheck(now = new Date()) {
         e instanceof OpsSetupError
           ? { section: 'ops', name: 'Label prints (migration 0021)', state: 'not_configured', latencyMs: null, detail: 'run 0021_label_prints.sql' }
           : { section: 'ops', name: 'Label prints (migration 0021)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
+    ),
+    // Weekly summaries (migration 0023): /portal/weekly and the home card read it. Counts only, never titles.
+    getWeeklyStore().list({ includeDrafts: true, limit: 60 }).then(
+      (rows): Probe => ({ section: 'ops', name: 'Weekly summaries (migration 0023)', state: 'ok', latencyMs: null, detail: `${rows.filter((r) => r.status === 'published').length} published, ${rows.filter((r) => r.status === 'draft').length} drafts` }),
+      (e): Probe =>
+        e instanceof OpsSetupError
+          ? { section: 'ops', name: 'Weekly summaries (migration 0023)', state: 'not_configured', latencyMs: null, detail: 'run 0023_weekly_reports.sql' }
+          : { section: 'ops', name: 'Weekly summaries (migration 0023)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
     ),
     // Platform
     getDeployments().then((r) => fromSource('platform', 'Vercel deployments', r, (d) => `${d.length} projects`)),

@@ -421,3 +421,12 @@ Urban renewal (`/portal/urban`, `lib/urban/model.ts` pure, `lib/integrations/urb
   own headers, months written "M-YY" like the sheet; audited `urban.add_row`.
 - Tasks (`upcomingTasks`) are worded from the dates only (letter / evacuation in the next month, letter the month after), grouped by
   developer, skipping done / "לא מעוניינים". Never add a rule the sheet does not state.
+
+Weekly summary (`/portal/weekly`, `lib/weekly/`, migration `0023_weekly_reports.sql`; owner's request 2026-12-25):
+- The owner records (free browser speech he-IL, auto-restarted after phone pauses; words kept in localStorage until drafted) or types the
+  week; `draftWeeklyAct` sends the words to Claude (`ASSISTANT_MODEL`, structured output, frozen system prompt) and saves a DRAFT only.
+  The model fills text fields (title, headline, sections, figures); `WeeklyReportSheet` draws the brand. Never model HTML.
+- Publishing needs every figure's number to appear in what was said (`ungroundedFigures`, digits + Hebrew number words) or a tick that it
+  was checked. Edits/publish are conditional on `updated_at`; only drafts can be deleted. Audited `weekly.draft|edit|publish|unpublish|delete`.
+- `weekly:read` = every role (scheduler too); `weekly:write` = owner. The transcript is shown only to writers. PDF = the browser's print
+  ("Save as PDF", one A4 page, title names the week). No CC speech-to-text key exists (Claude has no audio input); browser speech is it.
