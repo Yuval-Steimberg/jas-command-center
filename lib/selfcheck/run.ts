@@ -31,6 +31,7 @@ import { getOpsSnapshot } from '@/lib/ops/snapshot'
 import { getOpsStore } from '@/lib/ops'
 import { getLabelPrintStore } from '@/lib/inventory/label-prints'
 import { getWeeklyStore } from '@/lib/weekly/store'
+import { getWeeklyReadStore } from '@/lib/weekly/reads'
 import { syncStatus } from '@/lib/sync/run'
 import { listIntakeCandidates } from '@/lib/integrations/furniture/intake'
 import { listWebsiteOrdersSince } from '@/lib/integrations/website/manage'
@@ -186,6 +187,14 @@ export async function runSelfCheck(now = new Date()) {
         e instanceof OpsSetupError
           ? { section: 'ops', name: 'Weekly summaries (migration 0023)', state: 'not_configured', latencyMs: null, detail: 'run 0023_weekly_reports.sql' }
           : { section: 'ops', name: 'Weekly summaries (migration 0023)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
+    ),
+    // Weekly summary opens (migration 0024): the owner's "who opened" panel. A count only, never names.
+    getWeeklyReadStore().counts(['00000000-0000-0000-0000-000000000000']).then(
+      (): Probe => ({ section: 'ops', name: 'Weekly summary opens (migration 0024)', state: 'ok', latencyMs: null, detail: 'readable' }),
+      (e): Probe =>
+        e instanceof OpsSetupError
+          ? { section: 'ops', name: 'Weekly summary opens (migration 0024)', state: 'not_configured', latencyMs: null, detail: 'run 0024_weekly_reads.sql' }
+          : { section: 'ops', name: 'Weekly summary opens (migration 0024)', state: 'error', latencyMs: null, detail: e instanceof Error ? e.message : String(e) },
     ),
     // Platform
     getDeployments().then((r) => fromSource('platform', 'Vercel deployments', r, (d) => `${d.length} projects`)),

@@ -4,6 +4,7 @@ import { getSession, requirePageAccess } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { OpsSetupError } from '@/lib/ops/store'
 import { getWeeklyStore } from '@/lib/weekly/store'
+import { getWeeklyReadStore } from '@/lib/weekly/reads'
 import { weekLabel, type WeeklyRecord } from '@/lib/weekly/model'
 import { Notice, PortalPage, pill } from '@/components/portal/page-shell'
 import { formatDay } from '@/lib/format'
@@ -30,6 +31,16 @@ export default async function WeeklyListPage() {
   const drafts = rows.filter((r) => r.status === 'draft')
   const published = rows.filter((r) => r.status === 'published')
   const [latest, ...older] = published
+  // Whoever writes summaries sees how many people opened each one (null = unknown, e.g. before 0024).
+  let opened: Map<string, number> | null = null
+  if (write && published.length) {
+    try {
+      opened = await getWeeklyReadStore().counts(published.map((r) => r.id))
+    } catch {
+      opened = null
+    }
+  }
+  const openedText = (id: string) => (opened ? ` · נפתח ע״י ${opened.get(id) ?? 0}` : '')
 
   return (
     <PortalPage
@@ -70,7 +81,7 @@ export default async function WeeklyListPage() {
 
       {latest ? (
         <Link href={`/portal/weekly/${latest.id}`} className="block rounded-xl border border-forest/30 bg-surface p-5 shadow-card hover:bg-sunken">
-          <span className="text-xs font-semibold tracking-[0.14em] text-muted">השבוע האחרון · {weekLabel(latest.weekStart)}</span>
+          <span className="text-xs font-semibold tracking-[0.14em] text-muted">השבוע האחרון · {weekLabel(latest.weekStart)}{openedText(latest.id)}</span>
           <span className="mt-1 block text-2xl font-extrabold text-forest">{latest.report.title}</span>
           {latest.report.headline ? <span className="mt-2 block text-base text-ink/85">{latest.report.headline}</span> : null}
           <span className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-forest">
@@ -90,7 +101,7 @@ export default async function WeeklyListPage() {
                 <Link href={`/portal/weekly/${r.id}`} className="flex min-h-14 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 hover:bg-sunken">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold text-ink">{r.report.title}</span>
-                    <span className="block text-sm text-muted">{weekLabel(r.weekStart)}{r.publishedAt ? ` · פורסם ${formatDay(r.publishedAt)}` : ''}</span>
+                    <span className="block text-sm text-muted">{weekLabel(r.weekStart)}{r.publishedAt ? ` · פורסם ${formatDay(r.publishedAt)}` : ''}{openedText(r.id)}</span>
                   </span>
                   <ChevronLeft aria-hidden className="size-5 shrink-0 text-muted" />
                 </Link>
