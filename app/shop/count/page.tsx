@@ -15,7 +15,7 @@ export default async function StockCountPage() {
   await requirePageAccess('inventory:read')
   const res = await loadOps(async () => {
     const store = getOpsStore()
-    const [items, locations] = await Promise.all([store.listItems(), store.listLocations()])
+    const [items, locations] = await Promise.all([store.listItems({ limit: 5000 }), store.listLocations()])
     return {
       items: items.map((i): CountItem => ({ id: i.id, sku: i.sku, previousSku: i.previousSku ?? null, title: i.title, status: i.status, locationId: i.locationId })),
       locations: locations.map((l) => ({ id: l.id, name: l.name })),

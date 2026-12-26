@@ -3,13 +3,13 @@ import type { Item } from '@/lib/ops/types'
 import { itemUrl, qrSvg } from '@/lib/inventory/qr'
 import { barcodeSvg, isEncodable } from '@/lib/inventory/barcode'
 import { formatAgorot } from '@/lib/money'
-import { LABEL_ROLL, capacity, labelDimensions, placeOnSheets, type SheetLayout } from '@/lib/inventory/label'
+import { LABEL_CODES, LABEL_ROLL, capacity, labelDimensions, placeOnSheets, priceFontPt, type SheetLayout } from '@/lib/inventory/label'
 
 /**
  * The printable labels, shared by /inventory/labels and /shop/labels.
- * Every label: the price (largest), the code, the name, the measurements,
- * a Code 128 barcode (what a USB/Bluetooth shop scanner reads) and a QR (a
- * phone camera opens the item). The barcode and QR carry only the code and
+ * Every label: the price (largest), the code, the name, the measurements and
+ * a QR (the phone camera opens the item; `LABEL_CODES.barcode` adds a Code 128
+ * strip for a USB/Bluetooth 1D scanner). The barcode and QR carry only the code and
  * the item's link, never the price, so a price change never makes a printed
  * barcode wrong; the scan reads the live price.
  *
@@ -26,7 +26,40 @@ interface Rendered {
 
 const fill = (svg: string) => svg.replace('<svg ', '<svg width="100%" height="100%" ')
 
+function priceText(i: Item, lang: 'en' | 'he') {
+  return i.priceMinor != null ? formatAgorot(i.priceMinor, { whole: i.priceMinor % 100 === 0 }) : lang === 'he' ? 'ללא מחיר' : 'No price'
+}
+
 function LabelFace({ r, lang, widthMm, heightMm }: { r: Rendered; lang: 'en' | 'he'; widthMm: number; heightMm: number }) {
+  return r.bars ? <WithBarcode r={r} lang={lang} widthMm={widthMm} heightMm={heightMm} /> : <QrOnly r={r} lang={lang} widthMm={widthMm} heightMm={heightMm} />
+}
+
+/** QR only: a big QR on one side (easier for a phone camera), and the price as large as the rest of the label allows. */
+function QrOnly({ r, lang, widthMm, heightMm }: { r: Rendered; lang: 'en' | 'he'; widthMm: number; heightMm: number }) {
+  const { i, qr } = r
+  const dims = labelDimensions(i.dimensions)
+  const padY = 1.6
+  const padX = 2.2
+  const gap = 2
+  const qrMm = Math.min(heightMm - 2 * padY, widthMm * 0.4)
+  const textMm = widthMm - 2 * padX - gap - qrMm
+  const price = priceText(i, lang)
+  const pricePt = i.priceMinor != null ? priceFontPt(price.length, textMm, 28) : 10
+  return (
+    <div dir="ltr" className="flex h-full w-full items-center overflow-hidden bg-white text-black" style={{ padding: `${padY}mm ${padX}mm`, gap: `${gap}mm`, boxSizing: 'border-box', width: `${widthMm}mm`, height: `${heightMm}mm` }}>
+      <div className="flex h-full min-w-0 flex-1 flex-col justify-center" style={{ gap: '0.8mm' }}>
+        <p className="whitespace-nowrap font-extrabold leading-none" style={{ fontSize: `${pricePt}pt` }}>{price}</p>
+        <p className="font-mono font-bold leading-tight" style={{ fontSize: '10pt' }}>{i.sku}</p>
+        <p dir="rtl" className="line-clamp-2 font-semibold leading-tight" style={{ fontSize: '8pt' }}>{i.title}</p>
+        {dims ? <p dir="rtl" className="truncate leading-tight" style={{ fontSize: '6.5pt' }}>{dims}</p> : null}
+      </div>
+      <div className="shrink-0" style={{ width: `${qrMm}mm`, height: `${qrMm}mm` }} aria-label={`QR ${i.sku}`} dangerouslySetInnerHTML={{ __html: fill(qr) }} />
+    </div>
+  )
+}
+
+/** With a Code 128 strip for a 1D scanner (`LABEL_CODES.barcode`): price + small QR on top, the strip below. */
+function WithBarcode({ r, lang, widthMm, heightMm }: { r: Rendered; lang: 'en' | 'he'; widthMm: number; heightMm: number }) {
   const { i, qr, bars } = r
   const dims = labelDimensions(i.dimensions)
   const qrMm = Math.min(14, heightMm * 0.36)
@@ -34,22 +67,20 @@ function LabelFace({ r, lang, widthMm, heightMm }: { r: Rendered; lang: 'en' | '
     <div dir="ltr" className="flex h-full w-full flex-col overflow-hidden bg-white text-black" style={{ padding: '1.6mm 2.2mm', gap: '0.5mm', boxSizing: 'border-box', width: `${widthMm}mm`, height: `${heightMm}mm` }}>
       <div className="flex items-start justify-between" style={{ gap: '2mm' }}>
         <div className="flex min-w-0 flex-col">
-          <p className="whitespace-nowrap font-extrabold leading-none" style={{ fontSize: i.priceMinor != null ? '18pt' : '10pt' }}>
-            {i.priceMinor != null ? formatAgorot(i.priceMinor, { whole: i.priceMinor % 100 === 0 }) : lang === 'he' ? 'ללא מחיר' : 'No price'}
-          </p>
+          <p className="whitespace-nowrap font-extrabold leading-none" style={{ fontSize: i.priceMinor != null ? '18pt' : '10pt' }}>{priceText(i, lang)}</p>
           <p className="font-mono font-bold leading-tight" style={{ fontSize: '10pt', marginTop: '0.8mm' }}>{i.sku}</p>
         </div>
         <div className="shrink-0" style={{ width: `${qrMm}mm`, height: `${qrMm}mm` }} aria-label={`QR ${i.sku}`} dangerouslySetInnerHTML={{ __html: fill(qr) }} />
       </div>
       <p dir="rtl" className="truncate font-semibold leading-tight" style={{ fontSize: '8pt' }}>{i.title}</p>
       {dims ? <p dir="rtl" className="truncate leading-tight" style={{ fontSize: '6.5pt' }}>{dims}</p> : null}
-      {bars ? <div className="min-h-0 w-full flex-1" aria-label={lang === 'he' ? `ברקוד ${i.sku}` : `Barcode ${i.sku}`} dangerouslySetInnerHTML={{ __html: fill(bars) }} /> : null}
+      <div className="min-h-0 w-full flex-1" aria-label={lang === 'he' ? `ברקוד ${i.sku}` : `Barcode ${i.sku}`} dangerouslySetInnerHTML={{ __html: fill(bars!) }} />
     </div>
   )
 }
 
 export async function LabelSheet({ items, lang = 'en', format = 'sheet', layout, start = 1 }: { items: Item[]; lang?: 'en' | 'he'; format?: 'sheet' | 'roll'; layout: SheetLayout; start?: number }) {
-  const rendered: Rendered[] = await Promise.all(items.map(async (i) => ({ i, qr: await qrSvg(itemUrl(i.id), { dark: '#000000' }), bars: isEncodable(i.sku) ? barcodeSvg(i.sku) : null })))
+  const rendered: Rendered[] = await Promise.all(items.map(async (i) => ({ i, qr: await qrSvg(itemUrl(i.id), { dark: '#000000' }), bars: LABEL_CODES.barcode && isEncodable(i.sku) ? barcodeSvg(i.sku) : null })))
 
   if (format === 'roll') {
     const { widthMm: w, heightMm: h } = LABEL_ROLL

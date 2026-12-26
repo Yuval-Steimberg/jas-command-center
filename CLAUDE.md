@@ -251,7 +251,9 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   everywhere (snapshot, items filter). Home "sold this month" + category bars = `inventorySection` (same as /analytics). Dates DD/MM/YYYY
   (`formatDay`/`formatDayTime`).
 - Labels: QR (item link) + Code 128-B of the SKU (`lib/inventory/barcode.ts`, decoded by zxing when written), `/shop/labels?ids=`.
-  Every label: price (largest), code, name, measurements, Code 128, QR. Barcode/QR carry ONLY the code/link, never the price (a price
+  Every label: price (largest), code, name, measurements, QR (yuval 2026-12-26: phone camera for now, so QR only, the freed
+  space goes to a bigger QR and price; `LABEL_CODES.barcode` in `lib/inventory/label.ts` brings the Code 128 strip back for a 1D scanner;
+  older labels with both still scan). Barcode/QR carry ONLY the code/link, never the price (a price
   change must not make a printed barcode wrong). `lib/inventory/label.ts` (pure, tested): default = A4 sticker sheets (`SHEET_LAYOUTS`
   24/21/14 per page, each label at its exact mm position, `?start=N` skips used positions, `placeOnSheets`/`nextStart`);
   `?format=roll` = one 62 × 40 mm label per page for a Brother QL (`@page` set only on that page; `&print=1` auto-opens print there).
@@ -261,6 +263,8 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   No `format` in the address = the one this computer chose last (cookie `jas-label-format`, `RememberFormat`); the item page's
   button carries `print=1`, so with the label printer chosen once it is one tap (no dialog with Chrome `--kiosk-printing`).
 - Labels to print (`/shop/labels/due`, migration `0021_label_prints.sql`): one row per item = the price its label was printed at.
+  The page opens with the whole stock split by label (`labelCoverage`: current price / old price / never / no price), which ALWAYS
+  adds up to the shop home's "in stock" (same `AVAILABLE` + `quantity` > 0, units, same 5000 cap; yuval 2026-12-26). The prod check prints it.
   `labelsDue` (`lib/inventory/label-due.ts`, pure, tested) lists items on the floor (in_storage/listed) with a price whose label is
   missing or shows another price. Only "הדפסתי" on the labels page (`recordLabelPrintsAction`, price read on the server, audited
   `inventory.label_printed`) or "כבר יש להם תווית" records a print. Before 0021 runs the page says what to run.

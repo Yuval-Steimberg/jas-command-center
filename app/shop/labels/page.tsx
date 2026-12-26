@@ -40,7 +40,7 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
       {chosen ? <RememberFormat format={chosen} /> : null}
       <div className="flex flex-col gap-3 print:hidden">
         <h1 className="text-2xl font-bold text-ink">{fromQueue ? 'הדפסת תור התוויות' : 'הדפסת תוויות'}</h1>
-        <p className="text-sm text-muted">בכל תווית: המחיר, הקוד, השם, המידות, ברקוד לסורק ו-QR לטלפון. הברקוד מכיל רק את הקוד, כך ששינוי מחיר לא הופך תווית מודפסת לשגויה: הסורק תמיד מביא את המחיר העדכני.</p>
+        <p className="text-sm text-muted">בכל תווית: המחיר, הקוד, השם, המידות ו-QR שנסרק במצלמת הטלפון. ה-QR מכיל רק את הקישור לפריט, כך ששינוי מחיר לא הופך תווית מודפסת לשגויה: הסריקה תמיד מביאה את המחיר העדכני.</p>
         {ids.length ? (
           <div className="flex gap-2" role="group" aria-label="איפה מדפיסים">
             <Link href={`${base}&format=sheet&layout=${layout.id}&start=${start}`} aria-current={format === 'sheet' ? 'true' : undefined} className={seg(format === 'sheet')}>דף מדבקות A4</Link>
