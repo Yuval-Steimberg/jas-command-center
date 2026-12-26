@@ -414,11 +414,10 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   alert run 504'd (7–9 Nov 2026). Items are not started under 20 s before the deadline; a Photoroom call cut short by it is
   `deferred` (never recorded against the photo). The sweep returns `ms` per phase. Never put slow per-item work back in the sweep.
 - Swapping a LISTED product's photos uses `product-update` with `image_url`/`images` (website PR "product-update: photos").
-- The catch-up of items ALREADY listed is HELD unless `PHOTOROOM_BACKLOG=on` (yuval 2026-12-26: first results kept the props on the
-  table + faint shadow; the look is chosen before ~280 credits are spent). New items going up still get their photo. Looks
-  (`CATALOG_LOOKS`: current / focused = `segmentation.prompt` from the Hebrew category via `catalogSubject` + a negative prompt for shop
-  props / grounded = focused + the fixed newer shadow model) are compared with `.github/workflows/catalog-preview.yml` →
-  `/api/cron/catalog-preview?skus=` (changes no item, one image per look). Production still uses `current` until one is chosen.
+- Look in production = `PRODUCTION_LOOK` `shadow` (yuval 2026-12-26: today's edit, a slightly stronger FIXED shadow from Photoroom's
+  newer model, nothing removed from the photo). Text-guided segmentation (`focused`/`grounded`) broke the furniture in 5 of 6 samples
+  (erased a drawer front, cut legs, left debris): previews only, never production. Compare looks with `.github/workflows/catalog-preview.yml`
+  → `/api/cron/catalog-preview?skus=` (changes no item, one image per look). The catch-up of listed items runs unless `PHOTOROOM_BACKLOG=off`.
 
 Face ID sign-in (`docs/PASSKEYS.md`, `lib/auth/passkey-browser.ts` pure, `lib/auth/passkeys.ts`, `app/login/passkey-actions.ts`, `/portal/face-id`):
 - Supabase Auth passkeys (beta): it stores and verifies them; nothing here, no migration. Both ceremonies go through server

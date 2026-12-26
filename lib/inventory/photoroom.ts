@@ -1,5 +1,5 @@
 import 'server-only'
-import { catalogEditFields } from './catalog'
+import { catalogLookFields, PRODUCTION_LOOK } from './catalog'
 
 type Fields = { fields: Record<string, string>; headers?: Record<string, string> }
 
@@ -27,12 +27,13 @@ const MIN_CALL_MS = 8_000
 async function call(bytes: ArrayBuffer, type: string, lighting: boolean, timeoutMs: number, custom?: Fields): Promise<PhotoroomResult & { status?: number }> {
   const form = new FormData()
   form.append('imageFile', new Blob([bytes], { type }), `photo.${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`)
-  const fields = custom ? { ...custom.fields } : catalogEditFields({ background: process.env.PHOTOROOM_BACKGROUND, lighting })
-  if (custom && !lighting) delete fields['lighting.mode']
+  const use = custom ?? catalogLookFields(PRODUCTION_LOOK, { background: process.env.PHOTOROOM_BACKGROUND })
+  const fields = { ...use.fields }
+  if (!lighting) delete fields['lighting.mode']
   for (const [k, v] of Object.entries(fields)) form.append(k, v)
   let res: Response
   try {
-    res = await fetch(ENDPOINT, { method: 'POST', headers: { ...(custom?.headers ?? {}), 'x-api-key': process.env.PHOTOROOM_API_KEY!.trim() }, body: form, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
+    res = await fetch(ENDPOINT, { method: 'POST', headers: { ...(use.headers ?? {}), 'x-api-key': process.env.PHOTOROOM_API_KEY!.trim() }, body: form, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
   } catch (e) {
     // Aborted by the caller's deadline (a shorter timeout than our own), not by Photoroom being down.
     if (timeoutMs < CALL_MS && e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return { ok: false, deferred: true, message: 'out of time for this run' }
