@@ -271,6 +271,13 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   "חשד-0137" — `fromHebrewLayout` maps keys back (checkout, /shop/scan, portal scan). Checkout: Enter on an exact code / label link
   adds it to the basket with a beep (`matchScan`: sku, previous_sku, QR link; never a nearest match); a fast key burst with nothing
   focused counts too (`isScanBurst`). The terminal push is still one tap on Pay, never per scan.
+- "Not selling" (`/shop/slow`, yuval 2026-12-26; home pill "לא נמכר"): `slowMovers` (`lib/inventory/slow-movers.ts`, pure, tested) = in_storage/listed,
+  not at the workshop (`inWorkshop`, shared with the website gate), ≥ 30/60/90 days since `createdAt` (jas-inventory imports kept their
+  own intake dates, so for them it is "at least"), oldest first. One tap (+ confirm) = `dropPrice` (service): the WEBSITE price first
+  (conditional on updated_at; a refusal changes nothing), then the item conditional on version AND the price the list showed, approved,
+  audited `inventory.price_drop`; the website is put back if the item is refused. Offered drops 10/20/30% rounded DOWN to a tag price.
+  `inventory:write` (same as editing the price on the card). The label becomes due by itself and joins this device's print queue.
+  Since then a price edit on the item card also goes to the linked website product (`setWebsitePrice`); a refusal is a warning.
 - Website shop (`/inventory/online`, `website:write`): hide website products (unpublish via `hideWebsiteProducts`, never delete: orders point at them)
   and put items in storage on sale in bulk (`listManyOnWebsite` = `listOnWebsite` per item, published, category matched by Hebrew name,
   30 per press). `CC_SLUG` also covers the kept 4-digit serials (`jas-0042`) so the adoption sync never adopts our own listing.

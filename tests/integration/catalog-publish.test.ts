@@ -8,7 +8,7 @@ import { emptyData } from '@/lib/ops/memory'
  * fake website implementing product-save / product-update / product-get, and
  * Photoroom + the photo store replaced (no network, no Supabase).
  */
-const pr = vi.hoisted(() => ({ calls: 0, fail: false, defer: false }))
+const pr = vi.hoisted(() => ({ calls: 0, fail: false, defer: false, conflict: false }))
 vi.mock('@/lib/inventory/photoroom', () => ({
   photoroomConfigured: () => true,
   photoroomCatalog: async () => {
@@ -23,7 +23,7 @@ vi.mock('@/lib/inventory/photos', async (orig) => ({
   uploadInventoryPhoto: async () => `https://store.example/catalog-${pr.calls}.jpg`,
 }))
 
-const { publishIfReady, runWebsiteAutoPublish, setCatalogPhotoOff, setShownOnWebsite, editItem } = await import('@/lib/inventory/service')
+const { publishIfReady, runWebsiteAutoPublish, setCatalogPhotoOff, setShownOnWebsite, editItem, dropPrice } = await import('@/lib/inventory/service')
 
 const actor = { email: 'owner@jas.test', name: 'Owner' }
 const g = globalThis as unknown as { __ccOpsData?: ReturnType<typeof emptyData> }
@@ -49,7 +49,7 @@ function website() {
       if (!p) return { status: 404, body: { error: 'no product' } }
       if (b.action === 'product-get' || b.action === 'products-list') return { status: 200, body: b.action === 'product-get' ? { product: full(p) } : { products: [full(p)] } }
       if (b.action === 'product-update') {
-        if (p.updated_at !== b.expectUpdatedAt) return { status: 409, body: { error: 'changed' } }
+        if (pr.conflict || p.updated_at !== b.expectUpdatedAt) return { status: 409, body: { error: 'changed' } }
         Object.assign(p, b.patch as object)
         bump(p)
         return { status: 200, body: { product: full(p) } }
@@ -68,6 +68,7 @@ beforeEach(() => {
   pr.calls = 0
   pr.fail = false
   pr.defer = false
+  pr.conflict = false
   // The item's photo: any https://img.example link answers with a small JPEG.
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
@@ -198,5 +199,66 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     pr.defer = false
     expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 1 })
     expect([...w.products.values()][0]).toMatchObject({ image_url: 'https://store.example/catalog-2.jpg' })
+  })
+})
+
+describe('"not selling" price drop: one price in the shop and on the website', () => {
+  async function listed() {
+    const w = await connect()
+    const i = await newItem()
+    expect(await publishIfReady(i.id, actor)).toMatchObject({ state: 'listed' })
+    const p = [...w.products.values()][0]! as P & { price?: number }
+    return { p, item: (await getOpsStore().getItem(i.id))! }
+  }
+
+  it('lowers the price on the website and on the item, approved, with the old and new price in the history', async () => {
+    const { p, item } = await listed()
+    expect(await dropPrice(item.id, item.version, 45000, 40000, actor)).toMatchObject({ ok: true })
+    expect(p.price).toBe(400)
+    expect(await getOpsStore().getItem(item.id)).toMatchObject({ priceMinor: 40000, priceApproved: true })
+    const last = (await getOpsStore().movements(item.id)).find((m) => (m.detail as { priceDrop?: boolean } | null)?.priceDrop)
+    expect(last?.detail).toMatchObject({ changes: { priceMinor: { from: 45000, to: 40000 } } })
+  })
+
+  it('a list loaded before the price changed is refused, so two taps never drop it twice', async () => {
+    const { p, item } = await listed()
+    expect(await dropPrice(item.id, item.version, 45000, 40000, actor)).toMatchObject({ ok: true })
+    expect(await dropPrice(item.id, item.version, 45000, 35000, actor)).toMatchObject({ ok: false })
+    expect(p.price).toBe(400)
+    expect(await getOpsStore().getItem(item.id)).toMatchObject({ priceMinor: 40000 })
+  })
+
+  it('only a drop: an equal or higher price is refused before anything is written', async () => {
+    const { p, item } = await listed()
+    expect(await dropPrice(item.id, item.version, 45000, 45000, actor)).toMatchObject({ ok: false })
+    expect(await dropPrice(item.id, item.version, 45000, 50000, actor)).toMatchObject({ ok: false })
+    expect(p.price).toBeUndefined()
+  })
+
+  it('the website refusing (409) leaves both prices as they were', async () => {
+    const { p, item } = await listed()
+    pr.conflict = true
+    const r = await dropPrice(item.id, item.version, 45000, 40000, actor)
+    expect(r.ok).toBe(false)
+    expect(p.price).toBeUndefined()
+    expect(await getOpsStore().getItem(item.id)).toMatchObject({ priceMinor: 45000 })
+  })
+
+  it('an item with no website product drops in the command center only', async () => {
+    await connect()
+    const i = await newItem({ websiteWanted: false })
+    expect(await dropPrice(i.id, i.version, 45000, 40000, actor)).toMatchObject({ ok: true })
+    expect(await getOpsStore().getItem(i.id)).toMatchObject({ priceMinor: 40000 })
+  })
+
+  it('editing the price on the item card changes the website price too; a refusal says so', async () => {
+    const { p, item } = await listed()
+    expect(await editItem(item.id, item.version, { priceMinor: 39000 }, actor)).toMatchObject({ ok: true, message: expect.stringMatching(/website shows the new price/) })
+    expect(p.price).toBe(390)
+    pr.conflict = true
+    const cur = (await getOpsStore().getItem(item.id))!
+    const r = await editItem(item.id, cur.version, { priceMinor: 38000 }, actor)
+    expect(r).toMatchObject({ ok: true, warning: expect.stringMatching(/still shows the old price/) })
+    expect(p.price).toBe(390)
   })
 })

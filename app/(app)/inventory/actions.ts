@@ -17,7 +17,7 @@ import { ITEM_CATEGORIES } from '@/lib/inventory/categories'
 import { openSaleOf } from '@/lib/sales/service'
 import { publishInBackground } from '@/lib/inventory/publish-background'
 import {
-  adoptWebsiteProducts, copyDrivePhotosMany, createManualItem, hideWebsiteProducts, listManyOnWebsite, disposeItem, editItem, intakeFromFurniture, listOnWebsite, markDelivered, moveItem, releaseItem, reserveItem, returnItem, sellInStore, setListingPublished, setShownOnWebsite,
+  adoptWebsiteProducts, copyDrivePhotosMany, createManualItem, dropPrice, hideWebsiteProducts, listManyOnWebsite, disposeItem, editItem, intakeFromFurniture, listOnWebsite, markDelivered, moveItem, releaseItem, reserveItem, returnItem, sellInStore, setListingPublished, setShownOnWebsite,
   autoPublishDue, publishIfReady, remakeCatalogPhoto, setCatalogPhotoOff,
   type Actor, type OpResult,
 } from '@/lib/inventory/service'
@@ -455,4 +455,21 @@ export async function findBySkuAction(_p: ActionState, f: FormData): Promise<Act
   }
   if (!target) return { ok: false, message: he ? `לא נמצא פריט עם הקוד ${raw || '(ריק)'}.` : `No item with code ${formatSku(raw) || '(empty)'}.` }
   redirect(f.get('base') === '/shop' ? `/shop/items/${target}` : `/inventory/${target}`)
+}
+
+/**
+ * "Not selling" list (/shop/slow): one tap lowers an item's asking price, on the
+ * website too. Same permission as editing an item's price on its card
+ * (inventory:write); the website write is the sync of that change, like the
+ * stock shift a sale makes. Audited with the old and new price.
+ */
+export async function dropPriceAction(_p: ActionState, f: FormData): Promise<ActionState> {
+  const id = uuid.safeParse(f.get('id'))
+  const v = version(f)
+  const from = Number(f.get('from'))
+  const to = Number(f.get('to'))
+  if (!id.success || !v || !Number.isInteger(from) || !Number.isInteger(to)) return { ok: false, message: 'פריט לא תקין.' }
+  return act(['inventory:write'], 'inventory.price_drop', `item:${id.data}`, { fromMinor: from, toMinor: to }, (u) => dropPrice(id.data, v, from, to, actorOf(u)), [
+    '/shop/slow', `/shop/items/${id.data}`, `/inventory/${id.data}`, '/shop/labels/due', '/website/products',
+  ])
 }
