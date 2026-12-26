@@ -54,6 +54,21 @@ export const ACCOUNT_FAILURE = /^(No catalog photo: )?(the Photoroom account is 
 export const isAccountFailure = (error: string | null | undefined) => !!error && ACCOUNT_FAILURE.test(error)
 
 /**
+ * What the before/after check wrote on the item (`photo-check.ts`), kept in
+ * catalogPhotoError. DAMAGED = the edit was thrown away, the website keeps the
+ * original. RETAKE = the edit is used, but only a new photo can make it good.
+ */
+export const EDIT_DAMAGED = 'העריכה פגעה בפריט: '
+export const RETAKE = 'כדאי לצלם שוב: '
+
+/** Why this item's current main photo should be taken again, or null. A new main photo clears it. */
+export function retakeReason(item: Pick<Item, 'photoUrl' | 'catalogPhotoFrom' | 'catalogPhotoError'>): string | null {
+  const e = item.catalogPhotoError
+  if (!e || !item.photoUrl || item.catalogPhotoFrom !== item.photoUrl) return null
+  return e.startsWith(EDIT_DAMAGED) || e.startsWith(RETAKE) ? e : null
+}
+
+/**
  * Should a catalog photo be made now? Never twice for the same photo when the
  * photo itself failed (that waits for "remake"); an account failure is retried.
  */

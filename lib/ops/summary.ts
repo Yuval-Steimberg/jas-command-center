@@ -1,4 +1,4 @@
-import { isAccountFailure, needsCatalogPhoto } from '@/lib/inventory/catalog'
+import { isAccountFailure, needsCatalogPhoto, retakeReason } from '@/lib/inventory/catalog'
 import type { Contact, Deal, Delivery, Item, ItemStatus, Task } from './types'
 import { ITEM_STATUSES } from './types'
 import { AVAILABLE, reservationExpired } from '@/lib/inventory/model'
@@ -22,6 +22,8 @@ export interface OpsSnapshot {
     awaitingDelivery: number
     /** On the website with the original photo because the Photoroom ACCOUNT refused (no credit, key). Optional: older snapshots lack it. */
     catalogAccountFailures?: number
+    /** On the website and the before/after check says the photo should be taken again (/shop/retake). */
+    photoRetakes?: number
   }
   crm: { contacts: number; customers: number; openLeads: number; leadsByStage: Record<string, number>; staleLeads: number }
   tasks: { open: number; overdue: number; doubleSale: number }
@@ -41,9 +43,11 @@ export function summarise(i: { items: Item[]; deals: Deal[]; tasks: Task[]; deli
   let agingUnlisted = 0
   let reservedExpiringSoon = 0
   let catalogAccountFailures = 0
+  let photoRetakes = 0
   for (const it of i.items) {
     byStatus[it.status]++
     if ((it.status === 'listed' || it.status === 'reserved') && it.websiteProductId != null && needsCatalogPhoto(it) && isAccountFailure(it.catalogPhotoError)) catalogAccountFailures++
+    if ((it.status === 'listed' || it.status === 'reserved') && retakeReason(it)) photoRetakes++
     if (AVAILABLE.includes(it.status) && it.priceMinor) {
       askingValueMinor += it.priceMinor
       priced++
@@ -65,6 +69,7 @@ export function summarise(i: { items: Item[]; deals: Deal[]; tasks: Task[]; deli
       reservedExpiringSoon,
       awaitingDelivery: byStatus.sold,
       catalogAccountFailures,
+      photoRetakes,
     },
     crm: {
       contacts: i.contacts.length,

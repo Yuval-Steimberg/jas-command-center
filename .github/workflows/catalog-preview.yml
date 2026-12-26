@@ -8,6 +8,10 @@ on:
       skus:
         description: 'Item codes, comma separated, up to 4 per batch; batches separated by spaces'
         required: true
+      check:
+        description: 'Only compare the existing catalog photos with their originals (up to 8 per batch, no Photoroom cost)'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -21,10 +25,11 @@ jobs:
           SWEEP_URL: ${{ secrets.SWEEP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SKUS: ${{ inputs.skus }}
+          CHECK: ${{ inputs.check && '1' || '0' }}
         run: |
           url="${SWEEP_URL%/sweep}/catalog-preview"
           for batch in $SKUS; do
-            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch")
+            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch&check=$CHECK")
             echo "HTTP $code ($batch)"
             cat /tmp/out.json; echo
           done

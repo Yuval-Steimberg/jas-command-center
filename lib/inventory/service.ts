@@ -11,8 +11,9 @@ import { shekelsToAgorot } from '@/lib/money'
 import { websiteQty } from '@/lib/sync/products'
 import { AVAILABLE, FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
 import { isPriceDrop } from './slow-movers'
-import { catalogColumns, catalogLookFields, catalogSubject, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, CATALOG_LOOKS, type CatalogLook, type WebsiteBlocker } from './catalog'
+import { catalogColumns, catalogLookFields, catalogSubject, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, CATALOG_LOOKS, EDIT_DAMAGED, RETAKE, type CatalogLook, type WebsiteBlocker } from './catalog'
 import { photoroomCatalog, photoroomConfigured } from './photoroom'
+import { checkCatalogPhoto, type PhotoCheck } from './photo-check'
 import { ruleEnabled } from '@/lib/tasks/automations'
 import { driveDownloadUrls, driveFileId } from './drive'
 import { MAX_PHOTO_BYTES, PHOTO_TYPES, uploadInventoryPhoto } from './photos'
@@ -651,16 +652,20 @@ export async function ensureCatalogPhoto(item: Item, actor: Actor, opts: { force
     return { ...(await failed(out.message)), account: true }
   }
   if (!out.ok) return failed(out.message)
+  // Before customers see it: did the edit keep the real item? A person pressing "make again" looks for themselves (force).
+  const check = opts.force ? null : await checkCatalogPhoto(img, out, { deadline: opts.deadline })
+  if (check?.ok && check.damaged) return failed(`${EDIT_DAMAGED}${check.damaged}`)
+  const unchecked = check && !check.ok ? `The catalog photo is used but was not compared with the original (${check.message}).` : undefined
   let url: string
   try {
     url = await uploadInventoryPhoto(out.bytes, out.type)
   } catch (e) {
     return failed(`the catalog photo could not be stored (${e instanceof Error ? e.message : String(e)})`)
   }
-  const saved = await editItem(item.id, item.version, { catalogPhotoUrl: url, catalogPhotoFrom: source, catalogPhotoError: null, catalogPhotoOff: false }, actor)
+  const saved = await editItem(item.id, item.version, { catalogPhotoUrl: url, catalogPhotoFrom: source, catalogPhotoError: check?.ok && check.retake ? `${RETAKE}${check.retake}` : null, catalogPhotoOff: false }, actor)
   // Made and paid for, but not saved on the item: say so instead of counting it as made.
   if (!saved.ok) return { item, made: false, warning: `A catalog photo was made but could not be saved on the item (${saved.message}).` }
-  return { item: saved.item, made: true }
+  return { item: saved.item, made: true, warning: unchecked }
 }
 
 /** Point the linked website product at the item's photos (catalog main + originals in the gallery). */
@@ -792,6 +797,16 @@ export async function previewCatalogLooks(skus: readonly string[], looks: readon
   return out
 }
 
+/** Run the before/after check on catalog photos that already exist. Changes no item, costs no Photoroom image. */
+export async function checkExistingCatalogPhotos(skus: readonly string[]): Promise<{ sku: string; result: PhotoCheck }[]> {
+  return Promise.all(skus.slice(0, 8).map(async (sku) => {
+    const item = await getOpsStore().getItemBySku(sku)
+    if (!item?.photoUrl || !item.catalogPhotoUrl || item.catalogPhotoFrom !== item.photoUrl) return { sku, result: { ok: false as const, message: item ? 'no catalog photo of the current main photo' : 'not found' } }
+    const [a, b] = await Promise.all([fetchImage(item.photoUrl), fetchImage(item.catalogPhotoUrl)])
+    return { sku, result: a && b ? await checkCatalogPhoto(a, b) : { ok: false as const, message: 'a photo could not be downloaded' } }
+  }))
+}
+
 export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: number } = {}): Promise<{ listed: number; photos: number; waiting: number; deferred: number; problems: string[] }> {
   const store = getOpsStore()
   const items = await store.listItems({ websiteWanted: true, statuses: ['in_storage', 'listed', 'reserved'], limit: 1000 })
@@ -818,7 +833,7 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
       if (r.state === 'listed') {
         out.listed++
         if (r.catalog) out.photos++
-        else if (r.account) accountProblem(r.catalogWarning)
+        if (r.account) accountProblem(r.catalogWarning)
         // A catalog photo that failed while publishing must show in the sync result, not only on the item card.
         else if (r.catalogWarning) out.problems.push(`${item.sku}: ${r.catalogWarning}`)
       } else if (r.state === 'failed') out.problems.push(`${item.sku}: ${r.message}`)
@@ -830,6 +845,7 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
       if (made.account) { accountProblem(made.warning); continue }
       if (!made.made) { if (made.warning) out.problems.push(`${item.sku}: ${made.warning}`); continue }
       out.photos++
+      if (made.warning) out.problems.push(`${item.sku}: ${made.warning}`)
       const s = await syncWebsitePhotos(made.item)
       if (!s.ok) out.problems.push(`${item.sku}: ${s.message}`)
     }
