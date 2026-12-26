@@ -1,4 +1,5 @@
 import 'server-only'
+import { waitUntil } from '@vercel/functions'
 import { getOpsStore, ConflictError } from '@/lib/ops'
 import type { Condition, Item, ItemPatch, MovementType } from '@/lib/ops/types'
 import { getFieldItems, intakeBlocker } from '@/lib/integrations/furniture/intake'
@@ -47,7 +48,9 @@ async function zeroWebsite(item: Item): Promise<{ ok: true; had: number } | { ok
   if (item.websiteProductId == null) return { ok: true, had: 0 }
   const q = await websiteQuantity(item.websiteProductId)
   if (!q.ok) return q
-  if (q.quantity === 0) return { ok: true, had: 0 }
+  // A listed piece with nothing left on the website was sold there (its order not in inventory yet): refuse,
+  // never "succeed" without taking anything, which was a double sale.
+  if (q.quantity === 0) return { ok: false, message: 'נמכר כבר באתר (המלאי באתר 0); ההזמנה תיכנס למערכת בדקות הקרובות' }
   // An outage is an answer here too: the item stays on sale online and nothing changes in inventory.
   const r = await setWebsiteStock(item.websiteProductId, q.quantity, 0).catch((e: unknown) => ({ ok: false as const, message: `the website could not be reached (${e instanceof Error ? e.message : String(e)})` }))
   if (!r.ok) return { ok: false, message: r.message }
@@ -76,9 +79,13 @@ export async function shiftWebsiteStock(productId: number, delta: number): Promi
  * piece, or a lot sold out); otherwise at most `units`. Same answer as
  * reading with `shiftWebsiteStock(id, 0)` and then shifting, one call fewer.
  */
-export async function takeWebsiteStock(productId: number, units: number | 'all'): Promise<{ ok: true; had: number; now: number } | { ok: false; message: string }> {
+export async function takeWebsiteStock(productId: number, units: number | 'all', opts: { need?: number } = {}): Promise<{ ok: true; had: number; now: number } | { ok: false; message: string; soldOnline?: boolean }> {
   const q = await websiteQuantity(productId)
   if (!q.ok) return q
+  // The website's stock is the one claim both sides take with a compare-and-set. Fewer units there than this
+  // sale needs = the website sold them (or a shopper is paying), and the order has not reached inventory yet.
+  // Selling anyway was the double sale: 'all' on 0 used to "succeed" without changing anything.
+  if (opts.need != null && q.quantity < opts.need) return { ok: false, soldOnline: true, message: q.quantity === 0 ? 'נמכר כבר באתר (המלאי באתר 0). אל תמכרו אותו כאן; ההזמנה תיכנס למערכת בדקות הקרובות' : `באתר נשארו רק ${q.quantity}; השאר נמכרו באתר` }
   const next = units === 'all' ? 0 : q.quantity - Math.min(units, q.quantity)
   if (next === q.quantity) return { ok: true, had: q.quantity, now: next }
   const r = await setWebsiteStock(productId, q.quantity, next).catch((e: unknown) => ({ ok: false as const, message: `the website could not be reached (${e instanceof Error ? e.message : String(e)})` }))
@@ -355,6 +362,13 @@ export async function listOnWebsite(id: string, version: number, opts: { categor
     }
     try {
       const updated = await store.applyItem(id, { version, from: OPS.list }, { status: 'listed' }, { type: 'list', refKind: 'website_product', refId: `${item.websiteProductId}:${version}`, actorEmail: actor.email, note: 'relisted' })
+      if (opts.publish) {
+        // A sale hides a product it sold out (hideSoldOutSoon); a returned item that is wanted online shows again.
+        const p = await setListingPublished(id, true, actor).catch((e: unknown) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }))
+        const already = !p.ok && /already published|no published column/.test(p.message)
+        if (p.ok || already) return { ok: true, item: p.ok && p.item ? p.item : updated, message: `Back on sale on the website (product #${item.websiteProductId}, stock ${item.quantity}).` }
+        return { ok: true, item: updated, message: `Back in stock on the website (product #${item.websiteProductId}, stock ${item.quantity}).`, warning: `It is still hidden in the website shop (${p.message}). Show it from the item card.` }
+      }
       return { ok: true, item: updated, message: `Back on sale on the website (product #${item.websiteProductId}, stock ${item.quantity}). Its published state is unchanged.` }
     } catch (e) {
       const warning = q.quantity === 0 ? await restoreZero(item.websiteProductId, item.quantity) : undefined
@@ -429,6 +443,15 @@ export async function listManyOnWebsite(ids: string[], actor: Actor): Promise<{ 
  * linked to an inventory item goes through `setListingPublished` so the item's
  * history records it.
  */
+/**
+ * Unpublish website products that a sale sold out, after the response (`waitUntil`). Never throws: the stock
+ * (already 0) is what prevents a second sale; this only takes the "sold out" card off the shop.
+ */
+export function hideSoldOutSoon(productIds: number[], actor: Actor): void {
+  if (!productIds.length) return
+  waitUntil(hideWebsiteProducts(productIds, actor).then((r) => { if (r.refused.length) console.error('hide sold out:', r.message) }, (e: unknown) => console.error('hide sold out:', e instanceof Error ? e.message : e)))
+}
+
 export async function hideWebsiteProducts(productIds: number[], actor: Actor): Promise<{ hidden: number; refused: string[]; message: string }> {
   const [linked, products] = await Promise.all([
     getOpsStore().listItems({ websiteProductIds: productIds, limit: productIds.length }),

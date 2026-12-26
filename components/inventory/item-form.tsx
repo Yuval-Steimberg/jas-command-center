@@ -64,7 +64,7 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
   hidden?: Record<string, string | number>
   /** Create only: where the item goes (the four shop places, or any other location). */
   locations?: { id: string; label: string }[]
-  /** Create only: the role may put the item on the website (inventory:write + website:write). */
+  /** Create only: show the "on the website" yes/no (default no). */
   canWebsite?: boolean
   /** Create in shop mode only: offer "save and sell" (the role may sell, inventory:financial). */
   canSell?: boolean
@@ -92,7 +92,7 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
   const extraRef = useRef<HTMLInputElement>(null)
   const [place, setPlace] = useState<Place>(DEFAULT_PLACE)
   const [placeOther, setPlaceOther] = useState('')
-  const [onWebsite, setOnWebsite] = useState(true)
+  const [onWebsite, setOnWebsite] = useState(false)
   const beforeRef = useRef<HTMLInputElement>(null)
 
   /**

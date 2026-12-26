@@ -39,7 +39,7 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
       store.listLocations(),
       may('crm:read') ? store.listContacts({ role: 'refurbisher', limit: 200 }) : Promise.resolve([]),
       getSalesStore().linesForItems([item.id]).catch(() => []),
-      item.websiteProductId != null && may('website:read') ? getWebsiteProduct(item.websiteProductId) : Promise.resolve(null),
+      item.websiteProductId != null && (may('website:read') || may('inventory:write')) ? getWebsiteProduct(item.websiteProductId) : Promise.resolve(null),
     ])
     return { item, locations, contacts, lines, product }
   })
@@ -52,7 +52,7 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
   const shown: boolean | null = !live ? false : product === null ? true : published
   // Marked for the website but not there yet: it goes up by itself, so the button is the way to say no.
   const waiting = !live && item.websiteWanted === true
-  const canToggle = may('inventory:write') && may('website:write') && (live ? published !== null : waiting || allowed('list', item.status))
+  const canToggle = may('inventory:write') && (live ? published !== null : waiting || allowed('list', item.status))
   const websiteNote = searchParams?.website
   const labels = locationLabels(locations)
   const hidden = { id: item.id, version: item.version }

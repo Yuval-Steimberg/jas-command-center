@@ -190,6 +190,14 @@ Customers, inventory, fulfilment (`docs/CRM_INVENTORY.md`, migration `0003_crm_i
   idempotent by movement ref). Movements are append-only (trigger). Never update `cc_inventory_items` directly.
 - Sold in one place: zero the website stock first (`setWebsiteStock`, compare-and-set), then apply; restore on failure
   (`lib/inventory/service.ts`). A website 409 is an answer, never retried.
+- Double sales (yuval 2026-12-26, `tests/integration/double-sale.test.ts`): the website's stock is the ONE claim both sides take.
+  A listed piece with fewer units on the website than the sale needs was sold there (order not yet synced): the shop sale is
+  REFUSED (`takeWebsiteStock(…, { need })`, `zeroWebsite`), never "succeeds" on 0, and the orders sync runs at once
+  (`syncWebsiteOrdersSoon`). A shopper mid-payment = the website's 409 hold; the website unreachable = refused (Hebrew via
+  `websiteRefusalHe`). A product a sale sold out is unpublished after the answer (`hideSoldOutSoon`; the sync does the same for
+  website sales); relisting with `publish` shows it again. The website pings `POST /api/webhooks/website-order` (Bearer =
+  WEBSITE_COMMAND_CENTER_KEY, body ignored) after it marks an order paid, so a website sale reaches inventory in seconds.
+  The "new order" email to JAS is the website's own (`send-order-receipt`, `ORDER_NOTIFY_EMAILS`).
 - `lib/sync/run.ts` is the only bridge from website orders/forms; anything inconsistent becomes an `automation:double_sale`
   task, never a second sale. Runs in `/api/cron/sweep` and "Sync now".
 - Writes: server actions call `runAct` (`lib/ops/act.ts`). Contact names/phones/emails need `crm:read_pii`, and are never
@@ -373,7 +381,8 @@ Portal home for the shop floor (`lib/portal/today.ts` pure, `usage.ts`, `compone
 
 Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, `photoroom.ts`, service `publishIfReady` /
 `runWebsiteAutoPublish` / `ensureCatalogPhoto`, migration `0016_catalog_photo.sql`; owner 2026-11-06):
-- A new item is `website_wanted` by default (the yes/no on the add-item form only for `website:write`; everyone else = yes). It goes
+- A new item is NOT `website_wanted` unless the person adding it picks yes (yuval 2026-12-26, reversing 2026-11-06). Everyone who may
+  add an item (sellers too) sees the yes/no, default no, and the item card's "העלאה לאתר / הסתרה מהאתר" needs only `inventory:write`. A yes goes
   up by itself once `websiteBlockers` is empty: in storage, https photo, APPROVED price (an AI estimate never goes up alone), stock,
   not in the workshop. At save (create/edit/move) and in the hourly sync step `website_publish` (rule `website_auto_publish`).
   Items never marked are never published by it: migration 0016 leaves existing stock false.

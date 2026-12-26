@@ -3,7 +3,7 @@ import { getOpsStore, ConflictError, OpsSetupError } from '@/lib/ops'
 import type { Item } from '@/lib/ops/types'
 import { listWebsiteInquiries, listWebsiteOrdersSince, listWebsiteProducts, listWebsiteProductsByIds, type WebsiteInquiry, type WebsiteProduct } from '@/lib/integrations/website/manage'
 import { upsertContact, touchContact } from '@/lib/crm/service'
-import { adoptWebsiteProduct, releaseItem, runWebsiteAutoPublish } from '@/lib/inventory/service'
+import { adoptWebsiteProduct, hideWebsiteProducts, releaseItem, runWebsiteAutoPublish } from '@/lib/inventory/service'
 import { reservationExpired } from '@/lib/inventory/model'
 import { ruleEnabled, runRule } from '@/lib/tasks/automations'
 import { planOrderSync } from './plan'
@@ -11,8 +11,8 @@ import { driftTask, planProductAdoption, planStockDrift } from './products'
 
 /**
  * The event bridge between the sources and the command center's own records.
- * None of the sources pushes events, so this runs from the hourly sweep and
- * from "Sync now" on /sales. Each step is isolated (one failing source never
+ * Runs from the hourly sweep and "Sync now" on /sales; website orders also
+ * right after the website takes a payment (/api/webhooks/website-order). Each step is isolated (one failing source never
  * blocks the others), idempotent (refs and dedupe keys), and remembers its
  * cursor and last error in cc_sync_state, which /sales shows.
  */
@@ -30,6 +30,9 @@ export interface StepReport {
 }
 
 const err = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Website orders → inventory, on its own: the website's "an order was paid" ping and a shop sale refused because the website sold it. */
+export const syncWebsiteOrders = () => syncOrders()
 
 async function syncOrders(): Promise<StepReport> {
   const store = getOpsStore()
@@ -50,6 +53,7 @@ async function syncOrders(): Promise<StepReport> {
   const { steps, cursor } = planOrderSync(r.data, linked)
   const customersOn = await ruleEnabled('website_order_customer')
   const buyer = new Map<number, string>()
+  const soldOut: number[] = []
 
   for (const s of steps) {
     try {
@@ -72,6 +76,7 @@ async function syncOrders(): Promise<StepReport> {
           { type: 'sell', refKind: 'website_order', refId: String(s.orderId), actorEmail: SYSTEM_ACTOR, quantityDelta: -s.units, detail: { channel: 'website', orderNumber: s.orderNumber, lineTotalMinor: s.lineTotalMinor, units: s.units } },
         )
         counts.sold++
+        if (done && item.websiteProductId != null) soldOut.push(item.websiteProductId)
         if (done) await runRule('sale_needs_delivery', { item, orderNumber: s.orderNumber }, SYSTEM_ACTOR)
       } else if (s.kind === 'deliver') {
         await store.applyItem(s.itemId, { from: ['sold'] }, { status: 'delivered' }, { type: 'deliver', refKind: 'website_order', refId: String(s.orderId), actorEmail: SYSTEM_ACTOR, note: `Website order ${s.orderNumber} marked delivered` })
@@ -92,7 +97,13 @@ async function syncOrders(): Promise<StepReport> {
     }
   }
   await store.setCursor(ORDERS_KEY, { cursor: cursor ?? since, ok: true })
-  return { step: 'website_orders', state: 'ok', message: `${counts.orders} order(s) read; ${counts.sold} inventory sale(s), ${counts.delivered} delivered, ${counts.customers} new customer(s), ${counts.conflicts} to check.`, counts }
+  // A piece sold online leaves the website shop like one sold at the counter (unpublished, never deleted).
+  let hideNote = ''
+  if (soldOut.length) {
+    const h = await hideWebsiteProducts(soldOut, { email: SYSTEM_ACTOR, name: 'Automation' }).catch((e: unknown) => ({ refused: [err(e)], message: err(e) }))
+    if (h.refused.length) hideNote = ` Not hidden on the website: ${h.message}`
+  }
+  return { step: 'website_orders', state: 'ok', message: `${counts.orders} order(s) read; ${counts.sold} inventory sale(s), ${counts.delivered} delivered, ${counts.customers} new customer(s), ${counts.conflicts} to check.${hideNote}`, counts }
 }
 
 const FORM_ROLE = { contact: 'lead', volunteer: 'volunteer', donate: 'donor' } as const
