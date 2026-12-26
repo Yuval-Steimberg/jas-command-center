@@ -9,6 +9,7 @@ import { syncWebsiteOrdersSoon } from '@/lib/sync/soon'
 import { websiteRefusalHe } from './website-refusal'
 import { getSalesStore, type SaleDetail } from './store'
 import { basketProblem, keptQty, unitsValue, type Fulfilment, type PaymentMethod, type Sale, type SaleInput, type SaleLine } from './model'
+import { isOutsideSale, outsideSaleInput, outsideUndoRefund, type OutsideForm } from './outside'
 
 /**
  * Shop sales across systems. The order of steps follows the inventory rule
@@ -196,4 +197,51 @@ export async function openSaleOf(item: Pick<Item, 'id'>): Promise<{ line: SaleLi
   if (!line) return null
   const detail = await getSalesStore().getSale(line.saleId)
   return detail ? { line, detail } : null
+}
+
+/**
+ * Sold outside the system (lib/sales/outside.ts): an ordinary shop sale, so the
+ * website stock, the item and every sales figure follow the counter's path,
+ * then handed over at once, because the buyer already has it. Never a terminal
+ * push. A refusal (website down, sold online meanwhile, item changed) changes nothing.
+ */
+export async function recordOutsideSale(itemId: string, version: number, form: OutsideForm, requestId: string, actor: Actor): Promise<SaleResult> {
+  const item = await getOpsStore().getItem(itemId)
+  if (!item) return { ok: false, message: 'הפריט לא נמצא.' }
+  if (item.version !== version) return { ok: false, message: 'הפריט השתנה מאז שהדף נטען. רעננו ונסו שוב.' }
+  const built = outsideSaleInput(item, form)
+  if (!built.ok) return built
+  const r = await createShopSale(built.input, requestId, actor)
+  if (!r.ok || r.replay) return r
+  const detail = await getSalesStore().getSale(r.sale.id)
+  const open = (detail?.lines ?? []).filter((l) => l.status === 'open')
+  const failed = (await Promise.all(open.map((l) => handOverLine(l.id, actor)))).filter((h) => !h.ok || h.warning)
+  const warning = [r.warning, ...failed.map((h) => h.warning ?? h.message)].filter(Boolean).join(' ') || undefined
+  return { ...r, warning }
+}
+
+/**
+ * Undo a mark-as-sold (a wrong tap): every unit comes back through the normal
+ * return, and whatever was recorded as paid is recorded back as a refund, so the
+ * sale nets to nothing in the figures. Only for a sale made by `recordOutsideSale`.
+ */
+export async function undoOutsideSale(saleId: string, requestId: string, actor: Actor): Promise<LineResult & { itemIds?: string[] }> {
+  const sales = getSalesStore()
+  const detail = await sales.getSale(saleId)
+  if (!detail) return { ok: false, message: 'המכירה לא נמצאה.' }
+  if (!isOutsideSale(detail.sale.note)) return { ok: false, message: 'רק סימון "נמכר מחוץ למערכת" מבטלים כאן. מכירה רגילה מחזירים בהחזרת פריט.' }
+  const kept = detail.lines.filter((l) => keptQty(l) > 0)
+  if (!kept.length) return { ok: false, message: 'הסימון כבר בוטל.' }
+  const warnings: string[] = []
+  for (const l of kept) {
+    const r = await returnSaleUnits(l.id, keptQty(l), l.returnedQty, null, 'סומן נמכר בטעות', actor)
+    if (!r.ok) return { ok: false, message: `הביטול לא נשמר: ${r.message}` }
+    if (r.warning) warnings.push(r.warning)
+  }
+  const refund = outsideUndoRefund(detail.payments)
+  if (refund) {
+    const p = await recordPayment(saleId, { amountMinor: -refund.amountMinor, method: refund.method, note: 'ביטול סימון נמכר' }, `${requestId}:undo`, actor)
+    if (!p.ok) warnings.push(`הפריט חזר למלאי, אבל התשלום שנרשם (${formatAgorot(refund.amountMinor)}) לא בוטל: ${p.message}`)
+  }
+  return { ok: true, message: 'הסימון בוטל: הפריט חזר למלאי.', warning: warnings.join(' ') || undefined, itemIds: kept.map((l) => l.itemId) }
 }

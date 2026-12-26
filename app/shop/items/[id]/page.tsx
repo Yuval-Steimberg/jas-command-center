@@ -9,7 +9,9 @@ import { ItemStatusChip } from '@/components/ops/ui'
 import { ItemForm } from '@/components/inventory/item-form'
 import { valuesOf } from '@/components/inventory/item-values'
 import { ActionForm, Field, LocationSelect } from '@/app/(app)/inventory/forms'
-import { moveItemAction, refurbAction, websiteShownAction } from '@/app/(app)/inventory/actions'
+import { moveItemAction, refurbAction, websiteShownHeAction } from '@/app/(app)/inventory/actions'
+import { markSoldOutsideAction, undoOutsideSaleAction } from '@/app/(app)/sales/actions'
+import { OUTSIDE_PAYMENTS, OUTSIDE_PAYMENT_HE, isOutsideSale } from '@/lib/sales/outside'
 import { getWebsiteProduct } from '@/lib/integrations/website/manage'
 import { input } from '@/app/(app)/website/forms'
 import { getSession } from '@/lib/auth/session'
@@ -43,11 +45,14 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
       getSalesStore().linesForItems([item.id]).catch(() => []),
       item.websiteProductId != null && (may('website:read') || may('inventory:write')) ? getWebsiteProduct(item.websiteProductId) : Promise.resolve(null),
     ])
-    return { item, locations, contacts, lines, product }
+    // The sale a unit is still out on: an outside sale ("נמכר מחוץ למערכת") can be undone from here.
+    const keptLine = lines.find((l) => keptQty(l) > 0)
+    const keptSale = keptLine ? await getSalesStore().getSale(keptLine.saleId).catch(() => null) : null
+    return { item, locations, contacts, lines, product, keptSale }
   })
   if (res.ok && !res.data) notFound()
   if (!res.ok) return <p role="alert" dir="auto" className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-sm text-bad">{res.message}</p>
-  const { item, locations, contacts, lines, product } = res.data!
+  const { item, locations, contacts, lines, product, keptSale } = res.data!
   // On the website = listed (or reserved) through a linked product that is not hidden. Unknown when the website could not be read.
   const live = item.websiteProductId != null && (item.status === 'listed' || item.status === 'reserved')
   const published = product?.state === 'ok' && product.data ? product.data.published !== false : null
@@ -64,6 +69,11 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
   const sellable = allowed('sell_in_store', item.status) && item.quantity > 0 && may('inventory:financial')
   // Sold (in the shop, on the website, or a lot with units still out with a customer): one tap to the return form.
   const returnable = may('inventory:financial') && (!!kept || item.status === 'sold' || item.status === 'delivered')
+  const outside = keptSale && isOutsideSale(keptSale.sale.note) && may('inventory:financial') ? keptSale.sale : null
+  const requestId = crypto.randomUUID()
+  const toggle = canToggle ? (
+    <ActionForm action={websiteShownHeAction} hidden={{ id: item.id, show: String(!shown && !waiting) }} label={shown ? 'הסתרה מהאתר' : waiting ? 'לא להעלות לאתר' : 'העלאה לאתר'} busy="שומר…" confirm={shown ? 'להסתיר את הפריט מהחנות באתר? הוא נשאר במלאי ואפשר להחזיר אותו.' : waiting ? 'הפריט לא יעלה לאתר לבד. להמשיך?' : 'להעלות את הפריט לחנות באתר עכשיו?'} />
+  ) : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -109,8 +119,11 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
               {websiteNote.startsWith('ok') ? `הפריט עלה לאתר.${websiteNote.length > 3 ? ` ${websiteNote.slice(3)}` : ''}` : `הפריט נשמר, אבל לא עלה לאתר: ${websiteNote}`}
             </p>
           ) : null}
-          {canToggle ? (
-            <ActionForm action={websiteShownAction} hidden={{ id: item.id, show: String(!shown && !waiting) }} label={shown ? 'הסתרה מהאתר' : waiting ? 'לא להעלות לאתר' : 'העלאה לאתר'} busy="שומר…" confirm={shown ? 'להסתיר את הפריט מהחנות באתר?' : waiting ? 'הפריט לא יעלה לאתר לבד. להמשיך?' : 'להעלות את הפריט לחנות באתר עכשיו?'} />
+          {toggle}
+          {outside ? (
+            <ActionForm action={undoOutsideSaleAction} hidden={{ saleId: outside.id, requestId }} label="ביטול הסימון נמכר" busy="מבטל…" confirm="לבטל את הסימון? הפריט יחזור למלאי, ומה שנרשם כתשלום יירשם כהחזר." className="flex flex-col gap-1">
+              <p dir="auto" className="text-sm text-muted">סומן כנמכר מחוץ למערכת ({outside.number}). אם זו טעות:</p>
+            </ActionForm>
           ) : null}
         </div>
       </div>
@@ -152,8 +165,25 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
 
       {allowed('edit', item.status) && may('inventory:write') ? (
         <details className="rounded-lg border border-line bg-surface p-3">
-          <summary className="cursor-pointer text-sm font-semibold text-ink">עריכת פרטים</summary>
-          <div className="mt-2">
+          <summary className="cursor-pointer text-sm font-semibold text-ink">עריכה · הסתרה מהאתר · סימון נמכר</summary>
+          <div className="mt-2 flex flex-col gap-3">
+            <section aria-label="הצגה באתר" className="rounded-md border border-line/70 p-3">
+              <h2 className="text-sm font-semibold text-ink">הצגה בחנות באתר</h2>
+              <p className="mb-2 text-sm text-muted">{shown === null ? 'לא ידוע: האתר לא נקרא עכשיו. נסו לרענן.' : shown ? 'מוצג עכשיו בחנות באתר. הסתרה לא מוחקת את המוצר ולא משנה את המלאי.' : waiting ? 'עוד לא באתר, ויעלה לבד כשיהיה מוכן.' : 'לא מוצג באתר.'}</p>
+              {toggle}
+            </section>
+            {sellable ? (
+              <section aria-label="נמכר מחוץ למערכת" className="rounded-md border border-line/70 p-3">
+                <h2 className="text-sm font-semibold text-ink">נמכר מחוץ למערכת</h2>
+                <p className="mb-2 text-sm text-muted">נמכר בטלפון, ביריד או בתשלום ישיר? רושמים כאן. המלאי, המכירות והאתר מתעדכנים, ושום סכום לא נשלח למסופון.</p>
+                <ActionForm action={markSoldOutsideAction} hidden={{ id: item.id, version: item.version, requestId }} label="סימון כנמכר" busy="שומר…" confirm="לסמן את הפריט כנמכר? אם זו טעות, אפשר לבטל מדף הפריט." className="grid gap-2 sm:grid-cols-2">
+                  {item.quantity > 1 ? <Field label={`כמה יחידות נמכרו (מתוך ${item.quantity})`}><input name="units" type="number" inputMode="numeric" min={1} max={item.quantity} defaultValue={item.quantity} required className={input} /></Field> : <input type="hidden" name="units" value="1" />}
+                  <Field label={item.quantity > 1 ? 'מחיר ליחידה (₪)' : 'מחיר המכירה (₪)'} hint="לא ידוע? השאירו את המחיר המבוקש. 0 = נמסר בלי תשלום."><input name="price" inputMode="decimal" dir="ltr" defaultValue={item.priceMinor != null ? String(item.priceMinor / 100) : ''} placeholder="0" className={input} /></Field>
+                  <Field label="איך שולם"><select name="payment" defaultValue="unknown" className={input}>{OUTSIDE_PAYMENTS.map((k) => <option key={k} value={k}>{OUTSIDE_PAYMENT_HE[k]}</option>)}</select></Field>
+                  <Field label="הערה (לא חובה)"><input name="note" dir="auto" maxLength={300} placeholder="למשל: נמכר ביריד ברוטשילד" className={input} /></Field>
+                </ActionForm>
+              </section>
+            ) : null}
             <ItemForm
               key={item.version}
               lang="he" base="/shop" mode="edit" initial={valuesOf(item)} hidden={hidden}

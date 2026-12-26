@@ -5,6 +5,10 @@ import { requireWebsiteOwner } from '@/lib/portal/website-owner'
 import { appUrls } from '@/lib/portal/service'
 import { PortalPage, Notice, sourceProblemHe, card, pillQuiet } from '@/components/portal/page-shell'
 import { DeleteProductHe, ProductFormHe } from '@/components/portal/website-forms'
+import Link from 'next/link'
+import { ActionForm } from '@/app/(app)/inventory/forms'
+import { websiteShownHeAction } from '@/app/(app)/inventory/actions'
+import { getOpsStore } from '@/lib/ops'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +18,11 @@ export default async function PortalProductPage({ params, searchParams }: { para
   await requireWebsiteOwner()
   const id = Number(params.id)
   if (!Number.isInteger(id) || id <= 0) notFound()
-  const [r, meta] = await Promise.all([getWebsiteProduct(id), getWebsiteProductMeta()])
+  const [r, meta, linked] = await Promise.all([
+    getWebsiteProduct(id),
+    getWebsiteProductMeta(),
+    getOpsStore().listItems({ websiteProductIds: [id], limit: 1 }).then((x) => x[0] ?? null, () => null),
+  ])
   if (r.state === 'ok' && !r.data) notFound()
   const p = r.state === 'ok' ? r.data! : null
   const site = appUrls().website
@@ -33,6 +41,20 @@ export default async function PortalProductPage({ params, searchParams }: { para
         <Notice>{sourceProblemHe(meta.state, 'הקטגוריות מהאתר')}</Notice>
       ) : p ? (
         <>
+          <div className={card}>
+            <h2 className="text-base font-bold text-ink">הצגה באתר ומכירה</h2>
+            {linked ? (
+              <div className="mt-2 flex flex-col gap-2">
+                <p dir="auto" className="text-sm text-muted">הפריט במלאי: <span dir="ltr" className="font-mono">{linked.sku}</span>. {shown ? 'מוצג עכשיו בחנות באתר. הסתרה לא מוחקת את המוצר ולא משנה את המלאי.' : 'לא מוצג בחנות באתר.'}</p>
+                {(linked.status === 'listed' || linked.status === 'reserved') && p.published !== undefined ? (
+                  <ActionForm action={websiteShownHeAction} hidden={{ id: linked.id, show: String(!shown) }} label={shown ? 'הסתרה מהאתר' : 'הצגה באתר'} busy="שומר…" confirm={shown ? 'להסתיר את המוצר מהחנות באתר? הוא נשאר במלאי ואפשר להחזיר אותו.' : 'להציג את המוצר בחנות באתר?'} />
+                ) : null}
+                <Link href={`/shop/items/${linked.id}`} className={`${pillQuiet} self-start`}>נמכר מחוץ למערכת? סימון נמכר בדף הפריט</Link>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-muted">המוצר נוצר באתר ועוד לא נקלט במלאי (זה קורה תוך שעה). בינתיים, להסתרה: מורידים את הסימון ״מוצג בחנות״ בסוף הטופס ושומרים.</p>
+            )}
+          </div>
           <div className={card}>
             <ProductFormHe
               categories={meta.data.categories}
