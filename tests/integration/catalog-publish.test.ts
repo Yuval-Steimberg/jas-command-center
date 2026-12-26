@@ -114,7 +114,7 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     expect(approved.ok).toBe(true)
     expect(await publishIfReady(i.id, actor)).toMatchObject({ state: 'listed' })
     const p = [...w.products.values()][0]!
-    expect(p).toMatchObject({ published: true, image_url: 'https://store.example/catalog-1.jpg', images: ['https://img.example/orig.jpg', 'https://img.example/side.jpg'] })
+    expect(p).toMatchObject({ published: true, image_url: 'https://store.example/catalog-1.jpg', images: ['https://img.example/orig.jpg#original', 'https://img.example/side.jpg'] })
     expect(await getOpsStore().getItem(i.id)).toMatchObject({ status: 'listed', photoUrl: 'https://img.example/orig.jpg', catalogPhotoFrom: 'https://img.example/orig.jpg' })
   })
 
@@ -157,7 +157,7 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     await checkExistingCatalogPhotos([i.sku])
     expect(retakeReason((await getOpsStore().getItem(i.id))!)).toBeNull()
     expect((await checkExistingCatalogPhotos([i.sku], actor))[0]).toMatchObject({ applied: 'marked for a retake' })
-    expect(p.image_url).toBe('https://store.example/catalog-1.jpg')
+    expect(p).toMatchObject({ image_url: 'https://store.example/catalog-1.jpg', images: expect.arrayContaining(['https://img.example/orig.jpg#original=retake']) })
     ck.result = { ok: true, damaged: 'הרגל נמחקה', retake: null }
     expect((await checkExistingCatalogPhotos([i.sku], actor))[0]).toMatchObject({ applied: 'back to the original photo' })
     expect(p.image_url).toBe('https://img.example/orig.jpg')
@@ -261,7 +261,7 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     const cur = (await getOpsStore().getItem(i.id))!
     await editItem(i.id, cur.version, { photoUrl: 'https://img.example/better.jpg' }, actor)
     expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 1 })
-    expect([...w.products.values()][0]).toMatchObject({ image_url: 'https://store.example/catalog-2.jpg', images: ['https://img.example/better.jpg', 'https://img.example/side.jpg'] })
+    expect([...w.products.values()][0]).toMatchObject({ image_url: 'https://store.example/catalog-2.jpg', images: ['https://img.example/better.jpg#original', 'https://img.example/side.jpg'] })
   })
 
   it('only new products are edited by themselves: older stock keeps its original, listed or going up now; an edited one is edited again after a retake', async () => {

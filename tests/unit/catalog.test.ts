@@ -9,7 +9,13 @@ describe('website photos: the catalog photo never hides the real piece', () => {
   })
   it('with a current catalog photo it is the main image and EVERY original is in the gallery', () => {
     const it = { ...base, catalogPhotoUrl: 'https://p/cat.jpg', catalogPhotoFrom: 'https://p/orig.jpg' }
-    expect(websitePhotos(it)).toEqual({ main: 'https://p/cat.jpg', gallery: ['https://p/orig.jpg', 'https://p/side.jpg'] })
+    expect(websitePhotos(it)).toEqual({ main: 'https://p/cat.jpg', gallery: ['https://p/orig.jpg#original', 'https://p/side.jpg'] })
+  })
+  it('the original is labelled for the shop order: clean, or clean but worth a retake; an unedited photo has no label', () => {
+    const it = { ...base, catalogPhotoUrl: 'https://p/cat.jpg', catalogPhotoFrom: 'https://p/orig.jpg' }
+    expect(websitePhotos({ ...it, catalogPhotoError: 'כדאי לצלם שוב: השולחן חתוך' }).gallery[0]).toBe('https://p/orig.jpg#original=retake')
+    expect(JSON.stringify(websitePhotos({ ...it, catalogPhotoOff: true }))).not.toContain('#original')
+    expect(JSON.stringify(websitePhotos(base))).not.toContain('#original')
   })
   it('a catalog photo of an OLD main photo is not used', () => {
     const it = { ...base, catalogPhotoUrl: 'https://p/cat.jpg', catalogPhotoFrom: 'https://p/older.jpg' }

@@ -36,14 +36,21 @@ export function currentCatalogPhoto(item: Pick<Item, 'photoUrl' | 'catalogPhotoU
  * What the website shows: the catalog photo as the main image when there is a
  * current one, and every untouched original in the gallery, so a customer can
  * always see the real piece, wear included.
+ *
+ * With a catalog photo, the original main photo is labelled `#original` (or
+ * `#original=retake` when the shot is cut off or cluttered). The website sorts
+ * its shop by that label, clean photos first (`src/lib/productPhotos.ts`
+ * there, `photoRank`; keep the two equal). A fragment never reaches a server.
  */
-export function websitePhotos(item: Pick<Item, 'photoUrl' | 'extraPhotos' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'>): { main: string; gallery: string[] } {
+export function websitePhotos(item: Pick<Item, 'photoUrl' | 'extraPhotos' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'> & { catalogPhotoError?: string | null }): { main: string; gallery: string[] } {
   const catalog = currentCatalogPhoto(item)
   // Extra angles in a fixed order (side, back, inside, close-up, wear), each keeping its label (`angles.ts`).
   const originals = [item.photoUrl, ...sortByAngle(item.extraPhotos ?? [])].filter(https)
   const main = catalog ?? item.photoUrl ?? ''
   const gallery = (catalog ? originals : originals.slice(1)).filter((u, i, all) => u !== main && all.indexOf(u) === i).slice(0, 30)
-  return { main, gallery }
+  if (!catalog) return { main, gallery }
+  const label = retakeReason({ ...item, catalogPhotoError: item.catalogPhotoError ?? null }) ? '#original=retake' : '#original'
+  return { main, gallery: gallery.map((u) => (u === item.photoUrl ? `${u}${label}` : u)) }
 }
 
 /**
