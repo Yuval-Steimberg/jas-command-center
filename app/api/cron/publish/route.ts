@@ -22,6 +22,8 @@ export async function GET(req: Request) {
   if (denied) return denied
   const started = Date.now()
   const step = await autoPublish(started + BUDGET_MS).catch((e) => ({ step: 'website_publish' as const, state: 'error' as const, message: e instanceof Error ? e.message : String(e), counts: {} }))
-  // Counts only, like the sweep: the reasons are on each item card and in "Sync now" on /sales.
-  return NextResponse.json({ ok: true, state: step.state, counts: step.counts, ms: Date.now() - started }, { headers: { 'Cache-Control': 'no-store' } })
+  // Counts, plus the reason when the step errs: item codes and Photoroom / website answers only (no names, emails or keys).
+  // Without it a failing run read "state: error" in the Actions log and nothing else (2026-12-26).
+  const why = step.state === 'error' ? { message: String(step.message ?? '').slice(0, 800) } : {}
+  return NextResponse.json({ ok: true, state: step.state, counts: step.counts, ...why, ms: Date.now() - started }, { headers: { 'Cache-Control': 'no-store' } })
 }
