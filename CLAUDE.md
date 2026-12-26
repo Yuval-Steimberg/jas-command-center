@@ -471,3 +471,8 @@ Weekly summary (`/portal/weekly`, `lib/weekly/`, migration `0023_weekly_reports.
   the list. Staff are told on the page that opens are recorded by name. An OPEN, never "read"; opens before 0024 are unknown.
 - `weekly:read` = every role (scheduler too); `weekly:write` = owner. The transcript is shown only to writers. PDF = the browser's print
   ("Save as PDF", one A4 page, title names the week). No CC speech-to-text key exists (Claude has no audio input); browser speech is it.
+
+Gotcha (2026-12-26): Next 14 puts `fetch` in the Data Cache unless told otherwise, and a route handler with no cookies (cron) is
+where it bites: the hourly publish run kept reading the items as they were an hour earlier, remade catalog photos that already
+existed (paid) and could not save them (stale version). `supabaseAdmin()` passes `cache: 'no-store'` on every request; keep it,
+and do the same for any new server-side client.
