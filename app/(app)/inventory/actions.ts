@@ -1,11 +1,13 @@
 'use server'
 
 import { codeInLink, fromHebrewLayout } from '@/lib/inventory/scan-code'
+import { scanDestination } from '@/lib/inventory/scan-target'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requirePermission, userCan, type CurrentUser } from '@/lib/auth/session'
 import { audit } from '@/lib/audit/audit'
 import type { Permission } from '@/lib/auth/rbac'
+import type { Item } from '@/lib/ops/types'
 import { runAct, formStr, formShekels, errText, type ActionState, type ActResult } from '@/lib/ops/act'
 import { getOpsStore, OpsSetupError } from '@/lib/ops'
 import { CONDITIONS, LOCATION_KINDS, REFURB_LEVELS, REFURB_STATUSES, type Condition, type ItemPatch, type RefurbLevel, type RefurbStatus } from '@/lib/ops/types'
@@ -443,18 +445,21 @@ export async function findBySkuAction(_p: ActionState, f: FormData): Promise<Act
   }
   // A scanner on a Hebrew keyboard types Hebrew letters for the code's keys.
   const raw = fromHebrewLayout(String(f.get('code') ?? '').trim()).slice(0, 300)
-  let target = /\/(?:inventory|shop\/items)\/([0-9a-f-]{36})/i.exec(raw)?.[1] ?? null
+  const linked = /\/(?:inventory|shop\/items)\/([0-9a-f-]{36})/i.exec(raw)?.[1] ?? null
+  let target: Item | null = null
   try {
+    if (linked) target = await getOpsStore().getItem(linked.toLowerCase())
     // 4-digit serials (JAS-0042), and the 6-digit codes printed before migration 0010 renumbered those items.
-    for (const sku of skuCandidates(codeInLink(raw) ?? raw)) {
+    for (const sku of linked ? [] : skuCandidates(codeInLink(raw) ?? raw)) {
       if (target) break
-      target = (await getOpsStore().getItemBySku(sku))?.id ?? null
+      target = await getOpsStore().getItemBySku(sku)
     }
   } catch (e) {
     return { ok: false, message: e instanceof OpsSetupError ? e.message : errText(e) }
   }
   if (!target) return { ok: false, message: he ? `לא נמצא פריט עם הקוד ${raw || '(ריק)'}.` : `No item with code ${formatSku(raw) || '(empty)'}.` }
-  redirect(f.get('base') === '/shop' ? `/shop/items/${target}` : `/inventory/${target}`)
+  // In shop mode a sellable item goes straight to checkout (terminal preselected, one tap on Pay); see scan-target.ts.
+  redirect(scanDestination(target, { shop: he, canSell: he && (await userCan('inventory:financial')) }))
 }
 
 /**

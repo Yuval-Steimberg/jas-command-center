@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation'
-import { requirePageAccess } from '@/lib/auth/session'
+import { requirePageAccess, userCan } from '@/lib/auth/session'
+import { scanDestination } from '@/lib/inventory/scan-target'
+import type { Item } from '@/lib/ops/types'
 import { getOpsStore } from '@/lib/ops'
 import { skuCandidates } from '@/lib/inventory/model'
 
@@ -13,11 +15,13 @@ export const dynamic = 'force-dynamic'
 export default async function LabelLink({ params }: { params: { code: string } }) {
   await requirePageAccess('inventory:read')
   const raw = decodeURIComponent(params.code).slice(0, 40)
-  let id: string | null = null
+  let item: Item | null = null
   for (const sku of skuCandidates(raw)) {
-    id = (await getOpsStore().getItemBySku(sku))?.id ?? null
-    if (id) break
+    item = await getOpsStore().getItemBySku(sku)
+    if (item) break
   }
-  // /inventory/<id> sends shop staff on to the shop's item page by itself.
-  redirect(id ? `/inventory/${id}` : `/shop/items?q=${encodeURIComponent(raw)}`)
+  if (!item) redirect(`/shop/items?q=${encodeURIComponent(raw)}`)
+  // A label is a shop label: a sellable item opens checkout with it (terminal preselected, one tap on Pay) for
+  // whoever may sell; everyone else gets the item page.
+  redirect(scanDestination(item, { shop: true, canSell: await userCan('inventory:financial') }))
 }

@@ -279,6 +279,10 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   "חשד-0137" — `fromHebrewLayout` maps keys back (checkout, /shop/scan, portal scan). Checkout: Enter on an exact code / label link
   adds it to the basket with a beep (`matchScan`: sku, previous_sku, QR link; never a nearest match); a fast key burst with nothing
   focused counts too (`isScanBurst`). The terminal push is still one tap on Pay, never per scan.
+  Scan → sale (yuval 2026-12-26: "scan, then one or two taps and the payment is on the terminal"): in shop mode a scanned label
+  (/shop/scan, camera on by itself; or the phone camera opening the label's /I/<code>) of a sellable item goes straight to
+  /shop/sell?item= for anyone with inventory:financial (`scanDestination`, `lib/inventory/scan-target.ts`, pure, tested); the terminal
+  is already the method, so ONE tap on "שליחה למסופון · ₪X" pushes it. The scan itself never pushes (a stray scan, a 2-item sale).
 - "Not selling" (`/shop/slow`, yuval 2026-12-26; home pill "לא נמכר"): `slowMovers` (`lib/inventory/slow-movers.ts`, pure, tested) = in_storage/listed,
   not at the workshop (`inWorkshop`, shared with the website gate), ≥ 30/60/90 days since `createdAt` (jas-inventory imports kept their
   own intake dates, so for them it is "at least"), oldest first. One tap (+ confirm) = `dropPrice` (service): the WEBSITE price first
