@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogEditFields, catalogLookFields, catalogSubject, catalogState, isAccountFailure, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
+import { catalogEditFields, catalogLookFields, catalogSubject, PRODUCTION_LOOK, catalogState, isAccountFailure, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
 
 const base = { photoUrl: 'https://p/orig.jpg', extraPhotos: ['https://p/side.jpg'], catalogPhotoUrl: null as string | null, catalogPhotoFrom: null as string | null, catalogPhotoOff: false, catalogPhotoError: null as string | null }
 
@@ -102,6 +102,12 @@ describe('catalog looks', () => {
     expect(f.fields).toMatchObject({ 'segmentation.prompt': 'table', 'shadow.mode': 'ai.soft' })
     expect(f.fields['segmentation.negativePrompt']).toMatch(/vase.*price tag/)
     expect(catalogLookFields('focused', { subject: null }).fields).not.toHaveProperty('segmentation.prompt')
+    // Production: today's edit, only the shadow changes; nothing removed from the photo.
+    expect(PRODUCTION_LOOK).toBe('shadow')
+    const p = catalogLookFields('shadow', { subject: 'table' })
+    expect(p.fields).toMatchObject({ ...catalogEditFields(), 'shadow.mode': 'ai.auto-with-overrides', 'shadow.intensityOverride': '0.65' })
+    expect(Object.keys(p.fields).join(' ')).not.toMatch(/segmentation/)
+    expect(p.headers).toEqual({ 'pr-ai-shadows-model-version': '2026-04-15' })
     const g = catalogLookFields('grounded', { subject: 'table' })
     expect(g.fields).toMatchObject({ 'shadow.mode': 'ai.auto-with-overrides', 'shadow.subjectPoseOverride': 'upright' })
     expect(g.headers).toEqual({ 'pr-ai-shadows-model-version': '2026-04-15' })

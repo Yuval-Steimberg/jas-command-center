@@ -158,30 +158,40 @@ export function catalogSubject(category: string | null | undefined): string | nu
 export const CATALOG_NEGATIVE = 'vase, plant, flower, sign, card, price tag, label, decoration, miniature'
 
 /**
- * Catalog looks. `current` = what production makes today. `focused` keeps only
- * the item named by its category. `grounded` = focused + Photoroom's newer
- * shadow model with fixed values, so every product sits on the floor the same way.
- * Previewed before any becomes the default (/api/cron/catalog-preview).
+ * Catalog looks. `current` = the soft cut-out shadow (Nov–Dec 2026). `shadow` =
+ * the same edit with Photoroom's newer shadow model at fixed values, a little
+ * stronger, so every product stands on the floor the same way: PRODUCTION
+ * (yuval 2026-12-26, after the preview: "keep today's look, a bit stronger
+ * shadow, do not remove items"). `focused` / `grounded` add text-guided
+ * segmentation to keep only the item named by its category; Photoroom's preview
+ * feature broke the furniture itself in 5 of 6 samples (erased a drawer front,
+ * cut legs, left debris), so they stay for previews only, never production.
  */
-export type CatalogLook = 'current' | 'focused' | 'grounded'
-export const CATALOG_LOOKS: readonly CatalogLook[] = ['current', 'focused', 'grounded']
+export type CatalogLook = 'current' | 'shadow' | 'focused' | 'grounded'
+export const CATALOG_LOOKS: readonly CatalogLook[] = ['current', 'shadow', 'focused', 'grounded']
+export const PRODUCTION_LOOK: CatalogLook = 'shadow'
 /** The header the newer shadow model needs (docs.photoroom.com AI Shadows, read 2026-12-26). */
 export const SHADOW_MODEL_HEADER = { 'pr-ai-shadows-model-version': '2026-04-15' } as const
+
+/** Fixed values, so the shadow is the same on every product (all five overrides = deterministic, per the docs). */
+const FIXED_SHADOW: Record<string, string> = {
+  'shadow.mode': 'ai.auto-with-overrides',
+  'shadow.softnessOverride': '0.4',
+  'shadow.intensityOverride': '0.65',
+  'shadow.spreadOverride': 'short',
+  'shadow.directionOverride': 'behind',
+  'shadow.subjectPoseOverride': 'upright',
+}
 
 export function catalogLookFields(look: CatalogLook, opts: { background?: string; lighting?: boolean; subject?: string | null } = {}): { fields: Record<string, string>; headers: Record<string, string> } {
   const fields = catalogEditFields(opts)
   if (look === 'current') return { fields, headers: {} }
+  if (look === 'shadow') return { fields: { ...fields, ...FIXED_SHADOW }, headers: { ...SHADOW_MODEL_HEADER } }
   if (opts.subject) fields['segmentation.prompt'] = opts.subject
   fields['segmentation.negativePrompt'] = CATALOG_NEGATIVE
   fields.padding = '0.08'
   if (look === 'focused') return { fields, headers: {} }
-  fields['shadow.mode'] = 'ai.auto-with-overrides'
-  fields['shadow.softnessOverride'] = '0.4'
-  fields['shadow.intensityOverride'] = '0.7'
-  fields['shadow.spreadOverride'] = 'short'
-  fields['shadow.directionOverride'] = 'behind'
-  fields['shadow.subjectPoseOverride'] = 'upright'
-  return { fields, headers: { ...SHADOW_MODEL_HEADER } }
+  return { fields: { ...fields, ...FIXED_SHADOW }, headers: { ...SHADOW_MODEL_HEADER } }
 }
 
 /**

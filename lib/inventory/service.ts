@@ -758,12 +758,11 @@ export const AUTO_PUBLISH_ITEM_MS = 20_000
  * function at its time limit (Nov 2026: every hourly sweep 504'd for two days).
  */
 /**
- * The catch-up of items ALREADY on the website. Held (off) unless
- * PHOTOROOM_BACKLOG=on: yuval saw the first results on 2026-12-26 (props on the
- * table, faint shadow) and the look is being chosen before credit is spent on
- * ~280 photos that would be redone. New items going up still get their photo.
+ * The catch-up of items ALREADY on the website. On by default (yuval chose the
+ * look on 2026-12-26); PHOTOROOM_BACKLOG=off holds it again without a code change.
+ * New items going up get their photo either way.
  */
-const backlogOn = () => process.env.PHOTOROOM_BACKLOG?.trim().toLowerCase() === 'on'
+const backlogOn = () => process.env.PHOTOROOM_BACKLOG?.trim().toLowerCase() !== 'off'
 
 /**
  * Preview catalog looks for a few items, WITHOUT changing them: each look is
