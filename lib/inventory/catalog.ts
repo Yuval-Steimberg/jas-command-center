@@ -80,6 +80,22 @@ export function needsCatalogPhoto(item: Pick<Item, 'photoUrl' | 'catalogPhotoUrl
   return !https(item.catalogPhotoUrl) && isAccountFailure(item.catalogPhotoError)
 }
 
+/**
+ * Only new products are edited automatically (yuval, 2026-12-26: keep what was
+ * done, leave the rest of the website as it is). New = added to the inventory
+ * from this moment. An older item keeps its original photo, also when it goes
+ * on the website later; "make again" on the item card edits it on request.
+ */
+export const AUTO_EDIT_FROM = '2026-12-26T20:23:00.000Z'
+
+/** Does the system edit this photo by itself? A new product, or a new photo of an item whose earlier photo was already edited. */
+export function autoCatalogPhoto(item: Pick<Item, 'createdAt' | 'photoUrl' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'> & { catalogPhotoError?: string | null }): boolean {
+  if (!needsCatalogPhoto(item)) return false
+  if (Date.parse(item.createdAt) >= Date.parse(AUTO_EDIT_FROM)) return true
+  const edited = https(item.catalogPhotoUrl) || !!item.catalogPhotoError?.startsWith(EDIT_DAMAGED)
+  return edited && item.catalogPhotoFrom !== item.photoUrl
+}
+
 export type CatalogState = 'unavailable' | 'none' | 'ready' | 'failed' | 'original' | 'pending'
 
 /** For the item card. `unavailable` = migration 0016 not run. */

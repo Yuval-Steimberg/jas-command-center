@@ -11,7 +11,7 @@ import { shekelsToAgorot } from '@/lib/money'
 import { websiteQty } from '@/lib/sync/products'
 import { AVAILABLE, FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
 import { isPriceDrop } from './slow-movers'
-import { catalogColumns, catalogLookFields, catalogSubject, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, CATALOG_LOOKS, EDIT_DAMAGED, RETAKE, type CatalogLook, type WebsiteBlocker } from './catalog'
+import { catalogColumns, catalogLookFields, catalogSubject, autoCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, CATALOG_LOOKS, EDIT_DAMAGED, RETAKE, type CatalogLook, type WebsiteBlocker } from './catalog'
 import { photoroomCatalog, photoroomConfigured } from './photoroom'
 import { checkCatalogPhoto, type PhotoCheck } from './photo-check'
 import { ruleEnabled } from '@/lib/tasks/automations'
@@ -632,7 +632,7 @@ async function fetchImage(url: string): Promise<{ bytes: ArrayBuffer; type: stri
  */
 export async function ensureCatalogPhoto(item: Item, actor: Actor, opts: { force?: boolean; deadline?: number } = {}): Promise<{ item: Item; made: boolean; warning?: string; deferred?: true; account?: true }> {
   if (!photoroomConfigured() || !catalogColumns(item)) return { item, made: false }
-  const due = opts.force ? !!item.photoUrl?.startsWith('https://') : needsCatalogPhoto(item)
+  const due = opts.force ? !!item.photoUrl?.startsWith('https://') : autoCatalogPhoto(item)
   if (!due || !item.photoUrl) return { item, made: false }
   const source = item.photoUrl
   const record = async (patch: ItemPatch) => {
@@ -754,21 +754,14 @@ export const AUTO_PUBLISH_ITEM_MS = 20_000
 
 /**
  * The hourly step: publish wanted items that became ready, and give listed
- * wanted items a catalog photo of their current main photo (new listing from
- * the bulk page, or a changed photo). Items never marked are never touched,
+ * wanted items a catalog photo when `autoCatalogPhoto` says so (a new product
+ * from the bulk page, or a new photo of an edited one; never older stock). Items never marked are never touched,
  * so nothing already in stock goes online by this.
  *
  * `deadline` (epoch ms): the run stops starting items before it and counts
  * them as `deferred`. Without it a slow Photoroom killed the whole serverless
  * function at its time limit (Nov 2026: every hourly sweep 504'd for two days).
  */
-/**
- * The catch-up of items ALREADY on the website. On by default (yuval chose the
- * look on 2026-12-26); PHOTOROOM_BACKLOG=off holds it again without a code change.
- * New items going up get their photo either way.
- */
-const backlogOn = () => process.env.PHOTOROOM_BACKLOG?.trim().toLowerCase() !== 'off'
-
 /**
  * Preview catalog looks for a few items, WITHOUT changing them: each look is
  * made and stored as a new file, and only the links come back. One Photoroom
@@ -838,7 +831,7 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
       if (websiteBlockers(item, locations).length) { out.waiting++; continue }
       if (budget <= 0) continue
       if (outOfTime()) { out.deferred++; continue }
-      const wantsPhoto = needsCatalogPhoto(item) && photoroomConfigured() && !accountDown
+      const wantsPhoto = autoCatalogPhoto(item) && photoroomConfigured() && !accountDown
       budget -= wantsPhoto ? 1 : 0
       const r = await publishIfReady(item.id, actor, { deadline, skipCatalog: accountDown }).catch((e: unknown) => ({ state: 'failed' as const, message: e instanceof Error ? e.message : String(e) }))
       if (r.state === 'listed') {
@@ -848,7 +841,7 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
         // A catalog photo that failed while publishing must show in the sync result, not only on the item card.
         else if (r.catalogWarning) out.problems.push(`${item.sku}: ${r.catalogWarning}`)
       } else if (r.state === 'failed') out.problems.push(`${item.sku}: ${r.message}`)
-    } else if (backlogOn() && budget > 0 && !accountDown && photoroomConfigured() && needsCatalogPhoto(item)) {
+    } else if (budget > 0 && !accountDown && photoroomConfigured() && autoCatalogPhoto(item)) {
       if (outOfTime()) { out.deferred++; continue }
       budget--
       const made = await ensureCatalogPhoto(item, actor, { deadline })

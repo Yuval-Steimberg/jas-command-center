@@ -1,3 +1,4 @@
+import { AUTO_EDIT_FROM } from '@/lib/inventory/catalog'
 import { describe, expect, it } from 'vitest'
 import { can, draftProduct, formatSku, nextSku, skuCandidates, reservationExpired, skuSlug, websiteCategoryFor, WEBSITE_CONDITION } from '@/lib/inventory/model'
 import { CC_SLUG } from '@/lib/sync/products'
@@ -176,9 +177,9 @@ describe('ops snapshot and alerts', () => {
 
   it('Photoroom refusing (no credit) raises one alert counting the live items on the original photo', () => {
     const credit = 'the Photoroom account is out of credit or has no plan: You have exhausted the number of images in your plan'
-    const live = { status: 'listed' as const, websiteProductId: 7, photoUrl: 'https://p/a.jpg', catalogPhotoUrl: null, catalogPhotoFrom: 'https://p/a.jpg', catalogPhotoOff: false }
+    const live = { createdAt: AUTO_EDIT_FROM, status: 'listed' as const, websiteProductId: 7, photoUrl: 'https://p/a.jpg', catalogPhotoUrl: null, catalogPhotoFrom: 'https://p/a.jpg', catalogPhotoOff: false }
     const s = summarise({
-      items: [item({ id: 'a', ...live, catalogPhotoError: credit }), item({ id: 'b', ...live, catalogPhotoError: 'Photoroom answered 500' }), item({ id: 'c', ...live, catalogPhotoError: credit, catalogPhotoOff: true })],
+      items: [item({ id: 'a', ...live, catalogPhotoError: credit }), item({ id: 'b', ...live, catalogPhotoError: 'Photoroom answered 500' }), item({ id: 'c', ...live, catalogPhotoError: credit, catalogPhotoOff: true }), item({ id: 'older', ...live, createdAt: '2026-12-01T00:00:00Z', catalogPhotoError: credit })],
       deals: [], tasks: [], deliveries: [], contacts: [], rules: new Map(),
     }, now)
     expect(s.items.catalogAccountFailures).toBe(1)
