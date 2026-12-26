@@ -421,6 +421,8 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   (damaged → original again, poor → retake mark). First run called 2 good edits damaged (crop, darker metal): the prompt now says those do not count.
 - Shop order (yuval 2026-12-26: clean backgrounds first): `websitePhotos` labels the original of an edited main photo `#original` / `#original=retake`
   in the gallery; the website's `shopOrder` (`src/lib/productPhotos.ts`) ranks by it. Keep the two equal; after changing labels run catalog-preview with `resync`.
+- Address already taken on the website = `linkOwnListing`: our own listing for that item (tag = its code, on sale, same stock) whose link was lost is
+  linked again, never a second listing; an unlinked one can be sold twice (JAS-0045/0055/0173, Dec 2026). Anything else is refused by name.
 - Swapping a LISTED product's photos uses `product-update` with `image_url`/`images` (website PR "product-update: photos").
 - Look in production = `PRODUCTION_LOOK` `shadow` (yuval 2026-12-26: today's edit, a slightly stronger FIXED shadow from Photoroom's
   newer model, nothing removed from the photo). Text-guided segmentation (`focused`/`grounded`) broke the furniture in 5 of 6 samples
