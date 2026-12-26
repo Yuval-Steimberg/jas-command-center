@@ -28,6 +28,10 @@ export function supabaseAdmin(): SupabaseClient {
   const e = env()
   admin ??= createClient(e.cc.supabaseUrl!, e.cc.supabaseServiceKey!, {
     auth: { persistSession: false, autoRefreshToken: false },
+    // Never Next's Data Cache: a route handler without cookies (the hourly publish run) otherwise got the SAME
+    // stored answer for every identical query. On 2026-12-26 that run read items as they were before 18:30,
+    // remade catalog photos that already existed (paid Photoroom calls) and could not save them (stale version).
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
   })
   return admin
 }
