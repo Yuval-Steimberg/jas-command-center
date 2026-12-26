@@ -44,10 +44,23 @@ export function websitePhotos(item: Pick<Item, 'photoUrl' | 'extraPhotos' | 'cat
   return { main, gallery }
 }
 
-/** Should a catalog photo be made now? Never twice for the same photo: a failure waits for "remake". */
-export function needsCatalogPhoto(item: Pick<Item, 'photoUrl' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'>): boolean {
+/**
+ * A failure that is the Photoroom ACCOUNT's (no credit, key refused), not the
+ * photo's. Its text starts with the words `photoroom.ts` writes for 402 / 401 /
+ * 403. Such a photo is tried again once the account works (Dec 2026: the plan's
+ * images ran out on 6 Nov and 216 listed items were left on the original for good).
+ */
+export const ACCOUNT_FAILURE = /^(No catalog photo: )?(the Photoroom account is out of credit|Photoroom refused the API key)/
+export const isAccountFailure = (error: string | null | undefined) => !!error && ACCOUNT_FAILURE.test(error)
+
+/**
+ * Should a catalog photo be made now? Never twice for the same photo when the
+ * photo itself failed (that waits for "remake"); an account failure is retried.
+ */
+export function needsCatalogPhoto(item: Pick<Item, 'photoUrl' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'> & { catalogPhotoError?: string | null }): boolean {
   if (!catalogColumns(item) || item.catalogPhotoOff === true || !https(item.photoUrl)) return false
-  return item.catalogPhotoFrom !== item.photoUrl
+  if (item.catalogPhotoFrom !== item.photoUrl) return true
+  return !https(item.catalogPhotoUrl) && isAccountFailure(item.catalogPhotoError)
 }
 
 export type CatalogState = 'unavailable' | 'none' | 'ready' | 'failed' | 'original' | 'pending'

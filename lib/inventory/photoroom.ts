@@ -16,7 +16,7 @@ export const photoroomConfigured = () => !!process.env.PHOTOROOM_API_KEY?.trim()
  * (an hourly run's deadline). Not the photo's fault, so it is never recorded
  * against the photo: the next run tries again.
  */
-export type PhotoroomResult = { ok: true; bytes: ArrayBuffer; type: string } | { ok: false; message: string; deferred?: true }
+export type PhotoroomResult = { ok: true; bytes: ArrayBuffer; type: string } | { ok: false; message: string; deferred?: true; account?: true }
 
 const CALL_MS = 40_000
 /** Below this much time left a call is not started: a typical edit takes several seconds. */
@@ -44,7 +44,9 @@ async function call(bytes: ArrayBuffer, type: string, lighting: boolean, timeout
       // not JSON
     }
     const why = res.status === 402 ? 'the Photoroom account is out of credit or has no plan' : res.status === 401 || res.status === 403 ? 'Photoroom refused the API key' : `Photoroom answered ${res.status}`
-    return { ok: false, status: res.status, message: `${why}${detail ? `: ${detail}` : ''}` }
+    // 402 / 401 / 403 are the account's (credit, key), not this photo's: the caller stops spending calls and tries again later.
+    const account = res.status === 402 || res.status === 401 || res.status === 403
+    return { ok: false, status: res.status, message: `${why}${detail ? `: ${detail}` : ''}`, ...(account ? { account: true as const } : {}) }
   }
   const outType = (res.headers.get('content-type') ?? '').split(';')[0]!.trim() || 'image/jpeg'
   return { ok: true, bytes: await res.arrayBuffer(), type: outType }

@@ -174,6 +174,18 @@ describe('ops snapshot and alerts', () => {
     expect(deriveAlerts({ health, ops: { state: 'not_configured', missing: ['migration 0003'] } })).toEqual([])
   })
 
+  it('Photoroom refusing (no credit) raises one alert counting the live items on the original photo', () => {
+    const credit = 'the Photoroom account is out of credit or has no plan: You have exhausted the number of images in your plan'
+    const live = { status: 'listed' as const, websiteProductId: 7, photoUrl: 'https://p/a.jpg', catalogPhotoUrl: null, catalogPhotoFrom: 'https://p/a.jpg', catalogPhotoOff: false }
+    const s = summarise({
+      items: [item({ id: 'a', ...live, catalogPhotoError: credit }), item({ id: 'b', ...live, catalogPhotoError: 'Photoroom answered 500' }), item({ id: 'c', ...live, catalogPhotoError: credit, catalogPhotoOff: true })],
+      deals: [], tasks: [], deliveries: [], contacts: [], rules: new Map(),
+    }, now)
+    expect(s.items.catalogAccountFailures).toBe(1)
+    const health = [{ product: 'website' as const, status: 'operational' as const, checks: [] }]
+    expect(deriveAlerts({ health, ops: { state: 'ok', data: s, checkedAt: T, latencyMs: 1, source: 's' } }).find((x) => x.id === 'ops:photoroom-account')).toMatchObject({ severity: 'warning', title: expect.stringContaining('1 website item') })
+  })
+
   it('a switched-off automation silences its alert', () => {
     const health = [{ product: 'website' as const, status: 'operational' as const, checks: [] }]
     const off = { ...snap, rules: { stale_leads: false } }

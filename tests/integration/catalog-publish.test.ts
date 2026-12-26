@@ -8,12 +8,14 @@ import { emptyData } from '@/lib/ops/memory'
  * fake website implementing product-save / product-update / product-get, and
  * Photoroom + the photo store replaced (no network, no Supabase).
  */
-const pr = vi.hoisted(() => ({ calls: 0, fail: false, defer: false, conflict: false }))
+const pr = vi.hoisted(() => ({ calls: 0, attempts: 0, fail: false, noCredit: false, defer: false, conflict: false }))
 vi.mock('@/lib/inventory/photoroom', () => ({
   photoroomConfigured: () => true,
   photoroomCatalog: async () => {
     // The real deadline arithmetic is unit-tested in tests/unit/photoroom-deadline.test.ts.
     if (pr.defer) return { ok: false, deferred: true, message: 'out of time for this run' }
+    pr.attempts++
+    if (pr.noCredit) return { ok: false, account: true, message: 'the Photoroom account is out of credit or has no plan: You have exhausted the number of images in your plan' }
     pr.calls++
     return pr.fail ? { ok: false, message: 'Photoroom answered 500' } : { ok: true, bytes: new ArrayBuffer(8), type: 'image/jpeg' }
   },
@@ -67,6 +69,8 @@ beforeEach(() => {
   for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'WEBSITE_COMMAND_CENTER_KEY']) delete process.env[k]
   pr.calls = 0
   pr.fail = false
+  pr.noCredit = false
+  pr.attempts = 0
   pr.defer = false
   pr.conflict = false
   // The item's photo: any https://img.example link answers with a small JPEG.
@@ -137,6 +141,35 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     const r = await runWebsiteAutoPublish(actor)
     expect(r).toMatchObject({ listed: 1, photos: 0 })
     expect(r.problems.join(' ')).toMatch(/No catalog photo: Photoroom answered 500/)
+  })
+
+  it('out of Photoroom credit: items still go up, ONE call per run, and every photo is made once credit is back', async () => {
+    const w = await connect()
+    pr.noCredit = true
+    await newItem()
+    await newItem({ photoUrl: 'https://img.example/two.jpg' })
+    const first = await runWebsiteAutoPublish(actor)
+    expect(first).toMatchObject({ listed: 2, photos: 0 })
+    expect(pr.attempts).toBe(1)
+    expect(first.problems).toHaveLength(1)
+    expect(first.problems[0]).toMatch(/Photoroom: .*out of credit/)
+    expect([...w.products.values()].map((p) => p.image_url).sort()).toEqual(['https://img.example/orig.jpg', 'https://img.example/two.jpg'])
+
+    // Still no credit: one refused call an hour; once each item carries the reason, nothing is written again.
+    const store = getOpsStore()
+    await runWebsiteAutoPublish(actor)
+    await runWebsiteAutoPublish(actor)
+    expect(pr.attempts).toBe(3)
+    const before = (await store.listItems({ limit: 10 })).map((i) => i.version).sort().join()
+    await runWebsiteAutoPublish(actor)
+    await runWebsiteAutoPublish(actor)
+    expect(pr.attempts).toBe(5)
+    expect((await store.listItems({ limit: 10 })).map((i) => i.version).sort().join()).toBe(before)
+
+    // Credit bought: the next run makes both and swaps them in on the website.
+    pr.noCredit = false
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 2, problems: [] })
+    expect([...w.products.values()].every((p) => String(p.image_url).startsWith('https://store.example/catalog-'))).toBe(true)
   })
 
   it('Photoroom failing never blocks the sale: listed with the original, and not retried every hour', async () => {
