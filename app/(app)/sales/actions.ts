@@ -15,7 +15,10 @@ import { getSalesStore } from '@/lib/sales/store'
 import { returnItem } from '@/lib/inventory/service'
 import { publishInBackground } from '@/lib/inventory/publish-background'
 import { formatAgorot } from '@/lib/money'
-import { createShopSale, handOverLine, openSaleOf, recordPayment, returnSaleUnits, setLineFulfilment } from '@/lib/sales/service'
+import { createShopSale, handOverLine, openSaleOf, recordOutsideSale, recordPayment, returnSaleUnits, setLineFulfilment, undoOutsideSale } from '@/lib/sales/service'
+import { OUTSIDE_PAYMENTS, type OutsidePayment } from '@/lib/sales/outside'
+import { failHe } from '@/lib/portal/he-messages'
+import { websiteRefusalHe } from '@/lib/sales/website-refusal'
 import { cancelTerminalCharge, startTerminalCharge } from '@/lib/sales/terminal'
 import { stopwatch } from '@/lib/stopwatch'
 import type { Sale } from '@/lib/sales/model'
@@ -271,4 +274,51 @@ export async function shopReturnAction(_p: ActionState, f: FormData): Promise<Ac
   const returnedItem = detail?.lines.find((l) => l.id === lineId.data)?.itemId
   if (returnedItem) await publishInBackground(returnedItem)
   return { ok: true, message: [back, money].filter(Boolean).join(' '), warning: warnings.join(' ') || undefined }
+}
+
+// ── Sold outside the system (yuval, 2026-12-26) ──────────────────────────
+const ITEM_PATHS = (id: string) => [...RETURN_PATHS, `/shop/items/${id}`, `/inventory/${id}`]
+
+/** Price as typed: empty = the asking price, "0" allowed (given away / not known). */
+function typedPrice(f: FormData, fallback: number): number | null {
+  const raw = String(f.get('price') ?? '').replace(/[₪,\s]/g, '')
+  if (!raw) return fallback
+  if (!/^\d+(\.\d{1,2})?$/.test(raw)) return null
+  const n = Math.round(Number(raw) * 100)
+  return n <= 100_000_000 ? n : null
+}
+
+/** Item page: "נמכר מחוץ למערכת". One shop sale, handed over at once, never the terminal. */
+export async function markSoldOutsideAction(_p: ActionState, f: FormData): Promise<ActionState> {
+  const id = uuid.safeParse(f.get('id'))
+  const version = Number(f.get('version'))
+  const requestId = String(f.get('requestId') ?? '')
+  const payment = String(f.get('payment') ?? 'unknown')
+  if (!id.success || !Number.isInteger(version) || requestId.length < 8 || !(OUTSIDE_PAYMENTS as readonly string[]).includes(payment)) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
+  const item = await getOpsStore().getItem(id.data).catch(() => null)
+  if (!item) return { ok: false, message: 'הפריט לא נמצא.' }
+  const unitPriceMinor = typedPrice(f, item.priceMinor ?? 0)
+  if (unitPriceMinor == null) return { ok: false, message: 'מחיר המכירה לא תקין. כתבו מספר בשקלים, למשל 450.' }
+  const units = Number(f.get('units') || 1)
+  const r = await runAct('inventory', ['inventory:financial'], 'sale.outside', `item:${id.data}`, { units, unitPriceMinor, payment, via: 'item_page' }, (u) =>
+    recordOutsideSale(id.data, version, { units, unitPriceMinor, payment: payment as OutsidePayment, note: str(f, 'note', 300) }, requestId, actorOf(u)),
+  ITEM_PATHS(id.data))
+  if (!r.ok) return { ok: false, message: /^לא נמכר|^[\u0590-\u05FF]/.test(r.message ?? '') ? r.message! : failHe(websiteRefusalHe(r.message ?? ''), 'לא סומן כנמכר:') }
+  const all = units >= item.quantity
+  return { ok: true, message: `${all ? 'סומן כנמכר' : `${units} יחידות סומנו כנמכרות`}. המלאי עודכן${item.websiteProductId != null && item.status === 'listed' ? ' והאתר כבר לא מוכר אותו' : ''}. טעות? "ביטול הסימון" מחזיר אותו.`, warning: r.warning ? failHe(r.warning, 'שימו לב:') : undefined }
+}
+
+/** Undo a mark-as-sold: the units come back, the recorded payment is recorded back as a refund. */
+export async function undoOutsideSaleAction(_p: ActionState, f: FormData): Promise<ActionState> {
+  const saleId = uuid.safeParse(f.get('saleId'))
+  const requestId = String(f.get('requestId') ?? '')
+  if (!saleId.success || requestId.length < 8) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
+  let items: string[] = []
+  const r = await runAct('inventory', ['inventory:financial'], 'sale.outside_undo', `sale:${saleId.data}`, { via: 'item_page' }, async (u) => {
+    const x = await undoOutsideSale(saleId.data, requestId, actorOf(u))
+    items = x.itemIds ?? []
+    return x
+  }, [...RETURN_PATHS, '/shop/items'])
+  if (r.ok) for (const i of items) await publishInBackground(i)
+  return r
 }

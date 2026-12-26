@@ -240,6 +240,17 @@ export async function websiteShownAction(_p: ActionState, f: FormData): Promise<
   return websiteShown(id.data, f.get('show') === 'true')
 }
 
+/** The same switch on the Hebrew screens (shop mode, portal): the same action, the answer in Hebrew. */
+export async function websiteShownHeAction(_p: ActionState, f: FormData): Promise<ActionState> {
+  const id = uuid.safeParse(f.get('id'))
+  if (!id.success) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
+  const show = f.get('show') === 'true'
+  const r = await websiteShown(id.data, show)
+  if (r.ok) return { ok: true, message: show ? 'הפריט מוצג בחנות באתר.' : 'הפריט הוסתר מהחנות באתר, ולא יעלה לשם לבד. הוא נשאר במלאי.', warning: r.warning }
+  const m = r.message ?? ''
+  return { ok: false, message: /already hidden|not on the website/i.test(m) ? 'הפריט כבר לא מוצג באתר.' : /already published/i.test(m) ? 'הפריט כבר מוצג באתר.' : /cannot do this/i.test(m) ? 'אין לך הרשאה לפעולה הזו.' : `לא נשמר: ${m}` }
+}
+
 export async function editItemAction(_p: ActionState, f: FormData): Promise<ActionState> {
   const id = uuid.safeParse(f.get('id'))
   const v = version(f)
