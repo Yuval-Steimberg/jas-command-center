@@ -71,7 +71,6 @@ beforeEach(() => {
   resetSourceCache()
   g.__ccOpsData = emptyData()
   for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'WEBSITE_COMMAND_CENTER_KEY']) delete process.env[k]
-  delete process.env.PHOTOROOM_BACKLOG
   ck.calls = 0
   ck.result = { ok: true, damaged: null, retake: null }
   pr.calls = 0
@@ -265,20 +264,27 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     expect([...w.products.values()][0]).toMatchObject({ image_url: 'https://store.example/catalog-2.jpg', images: ['https://img.example/better.jpg', 'https://img.example/side.jpg'] })
   })
 
-  it('PHOTOROOM_BACKLOG=off holds the backlog of LISTED items; a new item still gets its photo', async () => {
-    await connect()
-    const listed = await newItem()
-    await publishIfReady(listed.id, actor)
-    const cur = (await getOpsStore().getItem(listed.id))!
-    await editItem(listed.id, cur.version, { photoUrl: 'https://img.example/better.jpg' }, actor)
-    process.env.PHOTOROOM_BACKLOG = 'off'
-    const before = pr.calls
-    await newItem({ title: 'כיסא' })
+  it('only new products are edited by themselves: older stock keeps its original, listed or going up now; an edited one is edited again after a retake', async () => {
+    const w = await connect()
+    const old = (id: string) => { const it = g.__ccOpsData!.items.find((x) => x.id === id)!; it.createdAt = '2026-12-20T10:00:00.000Z' }
+    const stored = await newItem()
+    old(stored.id)
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ listed: 1, photos: 0, problems: [] })
+    expect([...w.products.values()][0]!.image_url).toBe('https://img.example/orig.jpg')
+    // Listed now, still not edited; nor after a new main photo.
+    const listed = (await getOpsStore().getItem(stored.id))!
+    await editItem(stored.id, listed.version, { photoUrl: 'https://img.example/better.jpg' }, actor)
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 0, problems: [] })
+    expect(pr.calls).toBe(0)
+    // A new product is edited; once edited, a new main photo is edited too, however old the item is by then.
+    const fresh = await newItem({ title: 'כיסא' })
     expect(await runWebsiteAutoPublish(actor)).toMatchObject({ listed: 1, photos: 1 })
-    expect(pr.calls - before).toBe(1)
-    expect((await getOpsStore().getItem(listed.id))!.catalogPhotoFrom).toBe('https://img.example/orig.jpg')
-    delete process.env.PHOTOROOM_BACKLOG
+    old(fresh.id)
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 0 })
+    const cur = (await getOpsStore().getItem(fresh.id))!
+    await editItem(fresh.id, cur.version, { photoUrl: 'https://img.example/b.jpg' }, actor)
     expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 1 })
+    expect(pr.calls).toBe(2)
   })
 
   it('a run out of time starts nothing more: the item waits for the next run, nothing is recorded against it', async () => {

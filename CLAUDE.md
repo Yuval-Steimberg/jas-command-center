@@ -213,7 +213,7 @@ Customers, inventory, fulfilment (`docs/CRM_INVENTORY.md`, migration `0003_crm_i
   inventory by sync step `website_products` (`lib/sync/products.ts`: id cursor, first run adopts nothing, 10-min settle,
   never `jas-NNNNNN` slugs) or by hand on `/inventory/website`; stock changed on the website without an order → one
   `automation:website_stock` task, never auto-corrected. No migration (source stays `manual`; provenance = intake ref).
-  An adopted product is `website_wanted` (yuval 2026-12-26: every main photo on the site gets the catalog edit), so the hourly run makes its photo.
+  An adopted product is `website_wanted` , so the hourly run makes its photo when it is a new product (`autoCatalogPhoto`).
 - The customer WhatsApp inbox (360dialog, coexistence) was PARKED by the owner on 2026-10-24; not built.
 
 Volunteers (`docs/VOLUNTEERS.md`, migration `0005_volunteers.sql`, `lib/volunteers/`, `app/(app)/volunteers/`, app `volunteers/`):
@@ -423,7 +423,9 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
 - Look in production = `PRODUCTION_LOOK` `shadow` (yuval 2026-12-26: today's edit, a slightly stronger FIXED shadow from Photoroom's
   newer model, nothing removed from the photo). Text-guided segmentation (`focused`/`grounded`) broke the furniture in 5 of 6 samples
   (erased a drawer front, cut legs, left debris): previews only, never production. Compare looks with `.github/workflows/catalog-preview.yml`
-  → `/api/cron/catalog-preview?skus=` (changes no item, one image per look). The catch-up of listed items runs unless `PHOTOROOM_BACKLOG=off`.
+  → `/api/cron/catalog-preview?skus=` (changes no item, one image per look). Only NEW products are edited by themselves
+  (yuval 2026-12-26: "what's done, only that, and from now on any new product"): `autoCatalogPhoto` = added since `AUTO_EDIT_FROM`, or a new main photo
+  of an item whose photo was already edited. Older stock keeps its original, also when it goes up later; "make again" edits it on request.
 
 Photo angles (`lib/inventory/angles.ts` pure, `components/inventory/angle-photos.tsx` + `angle-panel.tsx`, `/shop/photos`; yuval 2026-12-26:
 "people need to trust second-hand products"):

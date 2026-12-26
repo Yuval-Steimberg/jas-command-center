@@ -1,5 +1,5 @@
 import type { Item } from '@/lib/ops/types'
-import { BLOCKER_LABEL, BLOCKER_LABEL_HE, catalogState, retakeReason, websiteBlockers } from '@/lib/inventory/catalog'
+import { autoCatalogPhoto, BLOCKER_LABEL, BLOCKER_LABEL_HE, catalogState, retakeReason, websiteBlockers } from '@/lib/inventory/catalog'
 import { ActionForm } from '@/app/(app)/inventory/forms'
 import { catalogPhotoOffAction, remakeCatalogPhotoAction, websiteShownAction } from '@/app/(app)/inventory/actions'
 
@@ -11,6 +11,7 @@ const T = {
     ready: 'באתר מוצגת תמונת הקטלוג, והתמונות המקוריות בגלריה.',
     original_on: 'באתר מוצגת התמונה המקורית.',
     pending: 'תמונת הקטלוג תיווצר כשהפריט יעלה לאתר.',
+    old: 'פריט ותיק: באתר מוצגת התמונה המקורית. רק מוצרים חדשים נערכים לבד.',
     failed: 'לא נוצרה תמונת קטלוג, באתר מוצגת המקורית:',
     useOriginal: 'להשתמש בתמונה המקורית',
     useCatalog: 'להשתמש בתמונת הקטלוג',
@@ -31,6 +32,7 @@ const T = {
     ready: 'The website shows the catalog photo, with the originals in its gallery.',
     original_on: 'The website shows the original photo.',
     pending: 'The catalog photo is made when the item goes on the website.',
+    old: 'Older item: the website shows the original photo. Only new products are edited automatically.',
     failed: 'No catalog photo was made; the website shows the original:',
     useOriginal: 'Use the original photo',
     useCatalog: 'Use the catalog photo',
@@ -95,7 +97,7 @@ export function WebsitePhotoPanel({ item, lang, locations, canWrite, photoroom, 
         </div>
       ) : null}
       <p className="text-muted">
-        {state === 'ready' ? t.ready : state === 'original' ? t.original_on : state === 'failed' ? `${t.failed} ${item.catalogPhotoError ?? ''}` : state === 'pending' && photoroom ? t.pending : null}
+        {state === 'ready' ? t.ready : state === 'original' ? t.original_on : state === 'failed' ? `${t.failed} ${item.catalogPhotoError ?? ''}` : state === 'pending' && photoroom ? (autoCatalogPhoto(item) ? t.pending : t.old) : null}
       </p>
       {state === 'ready' && retakeReason(item) ? <p dir="auto" className="rounded-md border border-warn/50 bg-warn/5 p-2 text-warn">{retakeReason(item)}</p> : null}
       {state === 'ready' ? <p className="text-xs text-muted">{t.check}</p> : null}
