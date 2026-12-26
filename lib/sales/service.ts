@@ -2,9 +2,11 @@ import 'server-only'
 import { ConflictError, getOpsStore } from '@/lib/ops'
 import type { Item } from '@/lib/ops/types'
 import { touchContact } from '@/lib/crm/service'
-import { markDelivered, shiftWebsiteStock, takeWebsiteStock, undoWebsiteShift, type Actor } from '@/lib/inventory/service'
+import { hideSoldOutSoon, markDelivered, shiftWebsiteStock, takeWebsiteStock, undoWebsiteShift, type Actor } from '@/lib/inventory/service'
 import type { Stopwatch } from '@/lib/stopwatch'
 import { formatAgorot } from '@/lib/money'
+import { syncWebsiteOrdersSoon } from '@/lib/sync/soon'
+import { websiteRefusalHe } from './website-refusal'
 import { getSalesStore, type SaleDetail } from './store'
 import { basketProblem, keptQty, unitsValue, type Fulfilment, type PaymentMethod, type Sale, type SaleInput, type SaleLine } from './model'
 
@@ -42,7 +44,7 @@ export async function createShopSale(input: SaleInput, requestId: string, actor:
   const undo = async () => (await Promise.all(shifted.map((s) => undoWebsiteShift(s.productId, s)))).filter(Boolean).join(' ')
   const take = async ({ l, it }: (typeof listed)[number]) => {
     const whole = it.kind === 'unique' || l.quantity >= it.quantity
-    const r = await takeWebsiteStock(it.websiteProductId!, whole ? 'all' : l.quantity)
+    const r = await takeWebsiteStock(it.websiteProductId!, whole ? 'all' : l.quantity, { need: l.quantity })
     if (r.ok) shifted.push({ productId: it.websiteProductId!, had: r.had, now: r.now })
     return { it, r }
   }
@@ -55,7 +57,10 @@ export async function createShopSale(input: SaleInput, requestId: string, actor:
   const refused = taken.find((t) => !t.r.ok)
   if (refused) {
     const w = await undo()
-    return { ok: false, message: `Not sold: ${refused.it.sku}: ${(refused.r as { message: string }).message}.${w ? ` ${w}` : ''}` }
+    const r = refused.r as { message: string; soldOnline?: boolean }
+    // Sold online: bring the website's order in now instead of at the next hourly run, so the item shows as sold here.
+    if (r.soldOnline) syncWebsiteOrdersSoon()
+    return { ok: false, message: `לא נמכר: ${refused.it.sku}: ${websiteRefusalHe(r.message)}.${w ? ` ${w}` : ''}` }
   }
   if (listed.length) sw?.lap('website')
 
@@ -81,6 +86,11 @@ export async function createShopSale(input: SaleInput, requestId: string, actor:
     }
     sw?.lap('timeline')
   }
+  // 4. A product this sale sold out leaves the website shop (unpublished, never deleted: orders point at it).
+  //    Its stock is already 0, which is what stops a second sale; hiding is presentation, so it runs after the
+  //    answer and a failure only leaves a "sold out" card. A return relists and publishes it again.
+  const soldOut = shifted.filter((s) => s.now === 0).map((s) => s.productId)
+  if (soldOut.length) hideSoldOutSoon(soldOut, actor)
   const deliveries = input.lines.filter((l) => l.fulfilment === 'delivery').length
   return { ok: true, sale: res.sale, message: `Sold: ${res.sale.number}, ${formatAgorot(res.sale.totalMinor)}${res.sale.discountMinor ? ` after a ${formatAgorot(res.sale.discountMinor)} discount` : ''}.${deliveries ? ` ${deliveries} ${deliveries === 1 ? 'delivery' : 'deliveries'} planned.` : ''}`, warning }
 }

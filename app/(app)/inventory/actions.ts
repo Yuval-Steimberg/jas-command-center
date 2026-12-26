@@ -181,9 +181,10 @@ export async function createItemAction(_p: ActionState, f: FormData): Promise<Ac
   if (!Number.isInteger(qty) || qty < 1 || qty > 10_000) return { ok: false, message: 'Quantity must be a whole number from 1.' }
   const fields = await itemFields(f)
   if (!fields.ok) return fields
-  // Every new item goes on the website by itself (owner, 2026-11-06). Who may decide the website sees the yes/no; for
-  // everyone else it is yes. It goes up once ready (photo, approved price, not in the workshop): see lib/inventory/catalog.ts.
-  const wanted = (await userCan('website:write')) ? f.get('onWebsite') !== 'no' : true
+  // A new item stays OFF the website unless the person adding it says yes (yuval, 2026-12-26; it was on by default
+  // from 2026-11-06). Everyone who may add an item, sellers included, sees the yes/no. A yes goes up once ready
+  // (photo, approved price, not in the workshop): see lib/inventory/catalog.ts.
+  const wanted = f.get('onWebsite') === 'yes'
   let createdId = ''
   const res = await act(['inventory:write'], 'inventory.create', 'item:new', { title, website: wanted }, async (u) => {
     const item = await createManualItem(
@@ -225,8 +226,10 @@ async function autoPublishAfter(id: string): Promise<string | undefined> {
   return r.ok ? note : r.message
 }
 
+// The item's own "on the website" switch: whoever may edit the item (sellers too) decides whether it is online.
+// Website content itself (texts, other products) stays website:write.
 const websiteShown = (id: string, show: boolean) =>
-  act(['inventory:write', 'website:write'], show ? 'inventory.website_show' : 'inventory.website_hide', `item:${id}`, {}, (u) => setShownOnWebsite(id, show, actorOf(u)), [`/inventory/${id}`, `/shop/items/${id}`, '/inventory', '/shop', '/website/products'])
+  act(['inventory:write'], show ? 'inventory.website_show' : 'inventory.website_hide', `item:${id}`, {}, (u) => setShownOnWebsite(id, show, actorOf(u)), [`/inventory/${id}`, `/shop/items/${id}`, '/inventory', '/shop', '/website/products'])
 
 /** The item card's "shown on the website" yes/no. */
 export async function websiteShownAction(_p: ActionState, f: FormData): Promise<ActionState> {
