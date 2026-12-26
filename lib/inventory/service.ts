@@ -200,6 +200,8 @@ export async function adoptWebsiteProduct(p: WebsiteProduct, opts: { locationId:
       priceMinor: p.price != null ? shekelsToAgorot(p.price) : null,
       photoUrl: p.image_url,
       websiteProductId: p.id,
+      // It is already on the website: marked so the hourly run gives its main photo the same catalog edit as ours (yuval 2026-12-26).
+      websiteWanted: true,
       source: 'manual',
       createdBy: actor.email,
     },

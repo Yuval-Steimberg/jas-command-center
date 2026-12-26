@@ -213,6 +213,7 @@ Customers, inventory, fulfilment (`docs/CRM_INVENTORY.md`, migration `0003_crm_i
   inventory by sync step `website_products` (`lib/sync/products.ts`: id cursor, first run adopts nothing, 10-min settle,
   never `jas-NNNNNN` slugs) or by hand on `/inventory/website`; stock changed on the website without an order → one
   `automation:website_stock` task, never auto-corrected. No migration (source stays `manual`; provenance = intake ref).
+  An adopted product is `website_wanted` (yuval 2026-12-26: every main photo on the site gets the catalog edit), so the hourly run makes its photo.
 - The customer WhatsApp inbox (360dialog, coexistence) was PARKED by the owner on 2026-10-24; not built.
 
 Volunteers (`docs/VOLUNTEERS.md`, migration `0005_volunteers.sql`, `lib/volunteers/`, `app/(app)/volunteers/`, app `volunteers/`):
