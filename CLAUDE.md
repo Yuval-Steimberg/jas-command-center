@@ -419,6 +419,8 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   listed on `/shop/retake` + alert `ops:photo-retakes`; a new main photo clears it. A check that cannot run does not block (reported in the
   run). "Make again" by a person skips it. Calibrate on existing photos: catalog-preview workflow with `check` (no Photoroom cost); `apply` acts on the answers
   (damaged → original again, poor → retake mark). First run called 2 good edits damaged (crop, darker metal): the prompt now says those do not count.
+- Shop order (yuval 2026-12-26: clean backgrounds first): `websitePhotos` labels the original of an edited main photo `#original` / `#original=retake`
+  in the gallery; the website's `shopOrder` (`src/lib/productPhotos.ts`) ranks by it. Keep the two equal; after changing labels run catalog-preview with `resync`.
 - Swapping a LISTED product's photos uses `product-update` with `image_url`/`images` (website PR "product-update: photos").
 - Look in production = `PRODUCTION_LOOK` `shadow` (yuval 2026-12-26: today's edit, a slightly stronger FIXED shadow from Photoroom's
   newer model, nothing removed from the photo). Text-guided segmentation (`focused`/`grounded`) broke the furniture in 5 of 6 samples

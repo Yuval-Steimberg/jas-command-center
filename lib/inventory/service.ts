@@ -790,6 +790,17 @@ export async function previewCatalogLooks(skus: readonly string[], looks: readon
   return out
 }
 
+/** Send the photos and their labels of these listed items to the website again (e.g. after the labels changed). Edits nothing. */
+export async function resyncWebsitePhotos(skus: readonly string[]): Promise<{ sku: string; result: string }[]> {
+  const out = []
+  for (const sku of skus.slice(0, 20)) {
+    const item = await getOpsStore().getItemBySku(sku)
+    const r = item ? await syncWebsitePhotos(item) : null
+    out.push({ sku, result: !r ? 'not found' : !r.ok ? r.message : r.changed ? 'updated' : 'already up to date' })
+  }
+  return out
+}
+
 /**
  * Run the before/after check on catalog photos that already exist (no Photoroom cost). Without `apply` it changes
  * nothing. With it, the item ends up as if the check had run when the photo was made: a damaged edit is dropped and
@@ -805,9 +816,9 @@ export async function checkExistingCatalogPhotos(skus: readonly string[], apply?
     const patch: ItemPatch = result.damaged ? { catalogPhotoUrl: null, catalogPhotoError: `${EDIT_DAMAGED}${result.damaged}`.slice(0, 300) } : { catalogPhotoError: `${RETAKE}${result.retake}`.slice(0, 300) }
     const saved = await editItem(item.id, item.version, patch, apply)
     if (!saved.ok) return { sku, result, applied: `not saved: ${saved.message}` }
-    if (!result.damaged) return { sku, result, applied: 'marked for a retake' }
     const site = await syncWebsitePhotos(saved.item)
-    return { sku, result, applied: site.ok ? 'back to the original photo' : `original kept on the item, but the website was not updated: ${site.message}` }
+    const done = result.damaged ? 'back to the original photo' : 'marked for a retake'
+    return { sku, result, applied: site.ok ? done : `${done} on the item, but the website was not updated: ${site.message}` }
   }))
 }
 

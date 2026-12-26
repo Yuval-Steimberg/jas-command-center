@@ -16,6 +16,10 @@ on:
         description: 'With check: act on the answers (a damaged edit goes back to the original, a poor photo is marked for a retake)'
         type: boolean
         default: false
+      resync:
+        description: 'Only send the photos and labels of these items to the website again (up to 20 per batch, edits nothing)'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -31,10 +35,11 @@ jobs:
           SKUS: ${{ inputs.skus }}
           CHECK: ${{ inputs.check && '1' || '0' }}
           APPLY: ${{ inputs.apply && '1' || '0' }}
+          RESYNC: ${{ inputs.resync && '1' || '0' }}
         run: |
           url="${SWEEP_URL%/sweep}/catalog-preview"
           for batch in $SKUS; do
-            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch&check=$CHECK&apply=$APPLY")
+            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch&check=$CHECK&apply=$APPLY&resync=$RESYNC")
             echo "HTTP $code ($batch)"
             cat /tmp/out.json; echo
           done

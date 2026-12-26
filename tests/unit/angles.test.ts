@@ -25,7 +25,7 @@ describe('photo angles', () => {
 
   it('the website gallery keeps the labels, in angle order, after the original main photo', () => {
     const item = { photoUrl: 'https://p/main.jpg', extraPhotos: ['https://p/w.jpg#angle=wear', 'https://p/s.jpg#angle=side'], catalogPhotoUrl: 'https://p/cat.jpg', catalogPhotoFrom: 'https://p/main.jpg', catalogPhotoOff: false }
-    expect(websitePhotos(item)).toEqual({ main: 'https://p/cat.jpg', gallery: ['https://p/main.jpg', 'https://p/s.jpg#angle=side', 'https://p/w.jpg#angle=wear'] })
+    expect(websitePhotos(item)).toEqual({ main: 'https://p/cat.jpg', gallery: ['https://p/main.jpg#original', 'https://p/s.jpg#angle=side', 'https://p/w.jpg#angle=wear'] })
   })
 
   it('complete = main photo, side, back, and a close-up or a wear photo', () => {
