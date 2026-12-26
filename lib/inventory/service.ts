@@ -4,7 +4,7 @@ import { getOpsStore, ConflictError } from '@/lib/ops'
 import type { Condition, Item, ItemPatch, MovementType } from '@/lib/ops/types'
 import { getFieldItems, intakeBlocker } from '@/lib/integrations/furniture/intake'
 import {
-  deleteWebsiteProduct, getWebsiteProduct, getWebsiteProductMeta, listWebsiteProductsByIds, saveWebsiteProduct, setWebsiteStock, updateWebsiteProduct,
+  deleteWebsiteProduct, getWebsiteProduct, getWebsiteProductMeta, listWebsiteProducts, listWebsiteProductsByIds, saveWebsiteProduct, setWebsiteStock, updateWebsiteProduct,
   type WebsiteProduct,
 } from '@/lib/integrations/website/manage'
 import { shekelsToAgorot } from '@/lib/money'
@@ -383,7 +383,10 @@ export async function listOnWebsite(id: string, version: number, opts: { categor
   const draft = draftProduct(item, { categoryId: opts.categoryId, published: opts.publish })
   if (!draft.ok) return { ok: false, message: draft.reason }
   const saved = await saveWebsiteProduct(draft.product)
-  if (!saved.ok) return { ok: false, message: `The website refused the draft: ${saved.message}` }
+  if (!saved.ok) {
+    if (saved.conflict && /already uses the address/i.test(saved.message)) return linkOwnListing(item, draft.product.slug, actor)
+    return { ok: false, message: `The website refused the draft: ${saved.message}` }
+  }
   try {
     const updated = await store.applyItem(id, { version, from: OPS.list }, { status: 'listed', websiteProductId: saved.value.id }, { type: 'list', refKind: 'website_product', refId: String(saved.value.id), actorEmail: actor.email })
     return { ok: true, item: updated, message: opts.publish ? `On the website shop now (product #${saved.value.id}).` : `Draft listing created on the website (product #${saved.value.id}, not published yet). Check it and publish.` }
@@ -392,6 +395,35 @@ export async function listOnWebsite(id: string, version: number, opts: { categor
     const del = await deleteWebsiteProduct(saved.value.id, saved.value.updated_at).catch((x: unknown) => ({ ok: false as const, conflict: false, message: x instanceof Error ? x.message : String(x) }))
     const r = fail(e)
     return !r.ok && !del.ok ? { ok: false, message: `${r.message} The draft product #${saved.value.id} could not be removed (${del.message}); delete it on the website.` } : r
+  }
+}
+
+/**
+ * The item's address is taken on the website. When the product there is the listing we made for this very item
+ * (its tag is the item's code) and only the link was lost (a run cut off between the website's save and ours, Nov
+ * 2026), link it: until then a shop sale would not take it off the website. Anything else is refused and named:
+ * another product, a hidden one, one linked to another item, or a stock that differs (it may have been sold there).
+ */
+async function linkOwnListing(item: Item, slug: string, actor: Actor): Promise<OpResult> {
+  const taken = `The website already has a product at /product/${slug}`
+  const found = await listWebsiteProducts(slug)
+  const id = found.state === 'ok' ? found.data.find((p) => p.slug === slug)?.id : undefined
+  if (id == null) return { ok: false, message: `${taken}, and it could not be read.` }
+  const read = await getWebsiteProduct(id)
+  if (read.state !== 'ok' || !read.data) return { ok: false, message: `${taken} (#${id}), and it could not be read.` }
+  const p = read.data
+  if (!p.tags?.includes(item.sku)) return { ok: false, message: `${taken} (#${id}), and it is not this item's listing.` }
+  if (p.published === false) return { ok: false, message: `${taken} (#${id}) for this item, hidden and not linked. Check it before linking.` }
+  const store = getOpsStore()
+  const other = (await store.listItems({ websiteProductIds: [id], limit: 1 }))[0]
+  if (other) return { ok: false, message: `${taken} (#${id}), linked to ${other.sku}.` }
+  const stock = p.in_stock === false ? 0 : (p.quantity ?? 1)
+  if (stock !== item.quantity) return { ok: false, message: `${taken} (#${id}) for this item, but its stock there is ${stock} and here ${item.quantity}. Check whether it was sold on the website.` }
+  try {
+    const updated = await store.applyItem(item.id, { version: item.version, from: OPS.list }, { status: 'listed', websiteProductId: id }, { type: 'list', refKind: 'website_product', refId: String(id), actorEmail: actor.email, note: 'linked to its existing website listing' })
+    return { ok: true, item: updated, message: `Linked to its existing website listing (product #${id}).` }
+  } catch (e) {
+    return fail(e)
   }
 }
 

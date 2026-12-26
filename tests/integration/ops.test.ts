@@ -16,7 +16,7 @@ import { proposalDef } from '@/lib/assistant/proposals'
 const actor = { email: 'owner@jas.test', name: 'Owner' }
 const g = globalThis as unknown as { __ccOpsData?: ReturnType<typeof emptyData> }
 
-type Product = { id: number; slug: string; name_he: string; price: number | null; quantity: number; in_stock: boolean; published: boolean; updated_at: string; category_id?: number | null; image_url?: string | null }
+type Product = { id: number; slug: string; name_he: string; price: number | null; quantity: number; in_stock: boolean; published: boolean; updated_at: string; category_id?: number | null; image_url?: string | null; tags?: string[] }
 function website(opts: { orders?: unknown[]; inquiries?: unknown[]; failStockSet?: boolean } = {}) {
   const products = new Map<number, Product>()
   let next = 500
@@ -163,6 +163,28 @@ describe('inventory ↔ website: sellable in exactly one place', () => {
     expect(bySlug.get('jas-0001')).toMatchObject({ published: true, category_id: 3 })
     expect(bySlug.get('jas-0002')).toMatchObject({ published: true, category_id: null })
     expect((await getOpsStore().getItem(c.id))!.status).toBe('in_storage')
+  })
+
+  it('an item whose link to its own listing was lost is linked again, never listed twice', async () => {
+    const w = website()
+    await connect(w)
+    const own = { name_he: 'x', price: 450, quantity: 1, in_stock: true, published: true, updated_at: '2026-11-08T00:00:00.000Z' }
+    const a = await newItem({ sku: 'JAS-0045' })
+    w.products.set(127, { ...own, id: 127, slug: 'jas-0045', tags: ['JAS-0045'] })
+    expect(await listOnWebsite(a.id, a.version, { publish: true }, actor)).toMatchObject({ ok: true })
+    expect(await getOpsStore().getItem(a.id)).toMatchObject({ status: 'listed', websiteProductId: 127 })
+    expect(w.products.size).toBe(1)
+
+    // Sold on the website meanwhile: not linked, and said.
+    const b = await newItem({ sku: 'JAS-0055' })
+    w.products.set(137, { ...own, id: 137, slug: 'jas-0055', tags: ['JAS-0055'], quantity: 0, in_stock: false })
+    expect(await listOnWebsite(b.id, b.version, { publish: true }, actor)).toMatchObject({ ok: false, message: expect.stringContaining('sold on the website') })
+    // Another product at the address: left alone.
+    const c = await newItem({ sku: 'JAS-0173' })
+    w.products.set(101, { ...own, id: 101, slug: 'jas-0173', tags: [] })
+    expect(await listOnWebsite(c.id, c.version, { publish: true }, actor)).toMatchObject({ ok: false, message: expect.stringContaining("not this item's listing") })
+    expect((await getOpsStore().getItem(c.id))!.status).toBe('in_storage')
+    expect(w.products.size).toBe(3)
   })
 
   it('hiding unpublishes a website product and keeps it', async () => {
