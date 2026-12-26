@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { Camera, ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck, Undo2, Hourglass } from 'lucide-react'
+import { ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck, Undo2, Hourglass, Camera, ImageOff } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can, ROLE_LABELS_HE, type Permission } from '@/lib/auth/rbac'
 import { loadOps } from '@/lib/ops/guard'
@@ -68,7 +68,10 @@ export default async function ShopHome({ searchParams }: { searchParams?: { view
             <Hourglass aria-hidden className="h-4 w-4 text-forest" />לא נמכר
           </Link>
           <Link href="/shop/retake" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
-            <Camera aria-hidden className="h-4 w-4 text-forest" />לצלם שוב
+            <ImageOff aria-hidden className="h-4 w-4 text-forest" />לצלם שוב
+          </Link>
+          <Link href="/shop/photos" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
+            <Camera aria-hidden className="h-4 w-4 text-forest" />תמונות חסרות
           </Link>
           <Link href="/shop/count" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
             <ClipboardCheck aria-hidden className="h-4 w-4 text-forest" />ספירת מלאי

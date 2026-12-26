@@ -23,6 +23,8 @@ import { getSalesStore } from '@/lib/sales/store'
 import { keptQty } from '@/lib/sales/model'
 import { formatAgorot } from '@/lib/money'
 import { WebsitePhotoPanel } from '@/components/inventory/website-photo'
+import { AnglePanel } from '@/components/inventory/angle-panel'
+import { AngleStrip } from '@/components/inventory/angle-strip'
 import { photoroomConfigured } from '@/lib/inventory/photoroom'
 
 export const dynamic = 'force-dynamic'
@@ -122,16 +124,9 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
           </a>
         </div>
       ) : null}
-      {item.extraPhotos?.length ? (
-        <div className="flex flex-wrap gap-2">
-          {item.extraPhotos.map((u) => (
-            <a key={u} href={u} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={u} alt="" className="h-24 w-24 rounded-md border border-line object-cover" />
-            </a>
-          ))}
-        </div>
-      ) : null}
+      {allowed('edit', item.status) && may('inventory:write') ? (
+        <AnglePanel lang="he" id={item.id} version={item.version} photos={item.extraPhotos ?? []} hasMain={!!item.photoUrl} canWrite />
+      ) : <AngleStrip lang="he" photos={item.extraPhotos ?? []} />}
 
       {allowed('move', item.status) && may('inventory:operate') ? (
         <details className="rounded-lg border border-line bg-surface p-3">
@@ -160,6 +155,7 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
           <summary className="cursor-pointer text-sm font-semibold text-ink">עריכת פרטים</summary>
           <div className="mt-2">
             <ItemForm
+              key={item.version}
               lang="he" base="/shop" mode="edit" initial={valuesOf(item)} hidden={hidden}
               quantityEditable={item.websiteProductId == null}
             />

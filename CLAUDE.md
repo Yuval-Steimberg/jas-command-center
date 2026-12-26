@@ -424,6 +424,16 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   (erased a drawer front, cut legs, left debris): previews only, never production. Compare looks with `.github/workflows/catalog-preview.yml`
   → `/api/cron/catalog-preview?skus=` (changes no item, one image per look). The catch-up of listed items runs unless `PHOTOROOM_BACKLOG=off`.
 
+Photo angles (`lib/inventory/angles.ts` pure, `components/inventory/angle-photos.tsx` + `angle-panel.tsx`, `/shop/photos`; yuval 2026-12-26:
+"people need to trust second-hand products"):
+- The main photo is the front (and the only one Photoroom edits). Extra angles are `extra_photos`, untouched originals, labelled by a link
+  FRAGMENT `#angle=side|back|inside|detail|wear` (no migration; the website reads it in `src/lib/productPhotos.ts`, website PR #109 — keep
+  the two lists equal). Only the main photo is required; angles are camera shortcuts on the add form and on the item page, saved per change
+  (`saveAnglePhotosAction`, conditional on version, audited `inventory.angles`). A listed item's website gallery follows after the answer
+  (`syncPhotosInBackground`, audited `inventory.website_photos`), also after an edit form save that changed the photos. Never generate,
+  fill in or retouch an angle. Editing the angles with Photoroom too was declined for now (yuval: "keep the originals").
+- `/shop/photos` = `missingAngles`: buyable pieces without side + back + (close-up or wear), website first, then by price.
+
 Face ID sign-in (`docs/PASSKEYS.md`, `lib/auth/passkey-browser.ts` pure, `lib/auth/passkeys.ts`, `app/login/passkey-actions.ts`, `/portal/face-id`):
 - Supabase Auth passkeys (beta): it stores and verifies them; nothing here, no migration. Both ceremonies go through server
   actions so the cookie, profile check, audit (`auth.login` method passkey, `auth.passkey_add|remove`) and rate limit match password sign-in.

@@ -1,6 +1,11 @@
 'use server'
 
-import { requirePermission } from '@/lib/auth/session'
+import { z } from 'zod'
+import { requirePermission, type CurrentUser } from '@/lib/auth/session'
+import { runAct } from '@/lib/ops/act'
+import { editItem } from '@/lib/inventory/service'
+import { MAX_EXTRA_PHOTOS } from '@/lib/inventory/angles'
+import { syncPhotosInBackground } from '@/lib/inventory/publish-background'
 import { audit } from '@/lib/audit/audit'
 import { getOpsStore } from '@/lib/ops'
 import { describePhoto, type PhotoAiError, type PhotoFields } from '@/lib/inventory/ai'
@@ -107,4 +112,27 @@ export async function similarItemsAction(query: DuplicateQuery, excludeId?: stri
   } catch {
     return { ok: false, items: [] }
   }
+}
+
+/**
+ * Add, relabel or remove the extra angles of an item from its page (the angle panel). Saved on every change:
+ * a photo is the thing people take and then walk away from. Conditional on the item's version (a stale
+ * panel is refused, never overwrites). A listed item's website gallery follows after the answer.
+ */
+export async function saveAnglePhotosAction(input: { id: string; version: number; photos: string[] }): Promise<{ ok: boolean; version?: number; message?: string }> {
+  const id = z.string().uuid().safeParse(input.id)
+  if (!id.success || !Number.isInteger(input.version) || input.version < 1) return { ok: false, message: 'Invalid item.' }
+  const photos = Array.isArray(input.photos) ? input.photos.map((x) => String(x).trim()).filter(Boolean) : []
+  if (photos.length > MAX_EXTRA_PHOTOS) return { ok: false, message: `Up to ${MAX_EXTRA_PHOTOS} extra photos.` }
+  if (photos.some((x) => !/^https:\/\//.test(x) || x.length > 2000)) return { ok: false, message: 'Every photo must be an https link.' }
+  let saved: number | undefined
+  let who: CurrentUser | undefined
+  const res = await runAct('inventory', ['inventory:write'], 'inventory.angles', `item:${id.data}`, { photos: photos.length }, async (u) => {
+    who = u
+    const r = await editItem(id.data, input.version, { extraPhotos: photos }, { email: u.email, name: u.name })
+    if (r.ok) saved = r.item.version
+    return r
+  }, [`/inventory/${id.data}`, `/shop/items/${id.data}`, '/shop/photos'])
+  if (res.ok && who) await syncPhotosInBackground(id.data, who)
+  return { ok: !!res.ok, version: saved, message: res.message }
 }
