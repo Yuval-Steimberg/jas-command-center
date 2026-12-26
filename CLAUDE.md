@@ -417,7 +417,8 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   with its original. Damaged (part missing, item changed, wrong item) = the edit is thrown away, the website keeps the original. Faithful
   but cut off / cluttered / old room showing = used, and marked. Both write a prefixed reason to `catalogPhotoError` (`retakeReason`),
   listed on `/shop/retake` + alert `ops:photo-retakes`; a new main photo clears it. A check that cannot run does not block (reported in the
-  run). "Make again" by a person skips it. Calibrate on existing photos: catalog-preview workflow with `check` (no Photoroom cost).
+  run). "Make again" by a person skips it. Calibrate on existing photos: catalog-preview workflow with `check` (no Photoroom cost); `apply` acts on the answers
+  (damaged → original again, poor → retake mark). First run called 2 good edits damaged (crop, darker metal): the prompt now says those do not count.
 - Swapping a LISTED product's photos uses `product-update` with `image_url`/`images` (website PR "product-update: photos").
 - Look in production = `PRODUCTION_LOOK` `shadow` (yuval 2026-12-26: today's edit, a slightly stronger FIXED shadow from Photoroom's
   newer model, nothing removed from the photo). Text-guided segmentation (`focused`/`grounded`) broke the furniture in 5 of 6 samples
