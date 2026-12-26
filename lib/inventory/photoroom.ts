@@ -1,6 +1,8 @@
 import 'server-only'
 import { catalogEditFields } from './catalog'
 
+type Fields = { fields: Record<string, string>; headers?: Record<string, string> }
+
 /**
  * Photoroom image editing API (Plus plan, $0.10 per call; read 2026-11-06).
  * POST https://image-api.photoroom.com/v2/edit, multipart, `x-api-key`.
@@ -22,13 +24,15 @@ const CALL_MS = 40_000
 /** Below this much time left a call is not started: a typical edit takes several seconds. */
 const MIN_CALL_MS = 8_000
 
-async function call(bytes: ArrayBuffer, type: string, lighting: boolean, timeoutMs: number): Promise<PhotoroomResult & { status?: number }> {
+async function call(bytes: ArrayBuffer, type: string, lighting: boolean, timeoutMs: number, custom?: Fields): Promise<PhotoroomResult & { status?: number }> {
   const form = new FormData()
   form.append('imageFile', new Blob([bytes], { type }), `photo.${type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'}`)
-  for (const [k, v] of Object.entries(catalogEditFields({ background: process.env.PHOTOROOM_BACKGROUND, lighting }))) form.append(k, v)
+  const fields = custom ? { ...custom.fields } : catalogEditFields({ background: process.env.PHOTOROOM_BACKGROUND, lighting })
+  if (custom && !lighting) delete fields['lighting.mode']
+  for (const [k, v] of Object.entries(fields)) form.append(k, v)
   let res: Response
   try {
-    res = await fetch(ENDPOINT, { method: 'POST', headers: { 'x-api-key': process.env.PHOTOROOM_API_KEY!.trim() }, body: form, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
+    res = await fetch(ENDPOINT, { method: 'POST', headers: { ...(custom?.headers ?? {}), 'x-api-key': process.env.PHOTOROOM_API_KEY!.trim() }, body: form, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' })
   } catch (e) {
     // Aborted by the caller's deadline (a shorter timeout than our own), not by Photoroom being down.
     if (timeoutMs < CALL_MS && e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return { ok: false, deferred: true, message: 'out of time for this run' }
@@ -62,13 +66,13 @@ function budget(deadline: number | undefined): number | null {
  * Make the catalog version of one photo. A refused relight (large images) is
  * retried once without it. With a `deadline` (epoch ms) no call runs past it.
  */
-export async function photoroomCatalog(bytes: ArrayBuffer, type: string, opts: { deadline?: number } = {}): Promise<PhotoroomResult> {
+export async function photoroomCatalog(bytes: ArrayBuffer, type: string, opts: { deadline?: number; custom?: Fields } = {}): Promise<PhotoroomResult> {
   if (!photoroomConfigured()) return { ok: false, message: 'Photoroom is not set up (PHOTOROOM_API_KEY).' }
   const outOfTime = { ok: false as const, deferred: true as const, message: 'out of time for this run' }
   const t1 = budget(opts.deadline)
   if (t1 == null) return outOfTime
-  const first = await call(bytes, type, true, t1)
+  const first = await call(bytes, type, true, t1, opts.custom)
   if (first.ok || first.status !== 400) return first
   const t2 = budget(opts.deadline)
-  return t2 == null ? outOfTime : call(bytes, type, false, t2)
+  return t2 == null ? outOfTime : call(bytes, type, false, t2, opts.custom)
 }

@@ -213,6 +213,7 @@ Customers, inventory, fulfilment (`docs/CRM_INVENTORY.md`, migration `0003_crm_i
   inventory by sync step `website_products` (`lib/sync/products.ts`: id cursor, first run adopts nothing, 10-min settle,
   never `jas-NNNNNN` slugs) or by hand on `/inventory/website`; stock changed on the website without an order → one
   `automation:website_stock` task, never auto-corrected. No migration (source stays `manual`; provenance = intake ref).
+  An adopted product is `website_wanted` (yuval 2026-12-26: every main photo on the site gets the catalog edit), so the hourly run makes its photo.
 - The customer WhatsApp inbox (360dialog, coexistence) was PARKED by the owner on 2026-10-24; not built.
 
 Volunteers (`docs/VOLUNTEERS.md`, migration `0005_volunteers.sql`, `lib/volunteers/`, `app/(app)/volunteers/`, app `volunteers/`):
@@ -413,6 +414,11 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   alert run 504'd (7–9 Nov 2026). Items are not started under 20 s before the deadline; a Photoroom call cut short by it is
   `deferred` (never recorded against the photo). The sweep returns `ms` per phase. Never put slow per-item work back in the sweep.
 - Swapping a LISTED product's photos uses `product-update` with `image_url`/`images` (website PR "product-update: photos").
+- The catch-up of items ALREADY listed is HELD unless `PHOTOROOM_BACKLOG=on` (yuval 2026-12-26: first results kept the props on the
+  table + faint shadow; the look is chosen before ~280 credits are spent). New items going up still get their photo. Looks
+  (`CATALOG_LOOKS`: current / focused = `segmentation.prompt` from the Hebrew category via `catalogSubject` + a negative prompt for shop
+  props / grounded = focused + the fixed newer shadow model) are compared with `.github/workflows/catalog-preview.yml` →
+  `/api/cron/catalog-preview?skus=` (changes no item, one image per look). Production still uses `current` until one is chosen.
 
 Face ID sign-in (`docs/PASSKEYS.md`, `lib/auth/passkey-browser.ts` pure, `lib/auth/passkeys.ts`, `app/login/passkey-actions.ts`, `/portal/face-id`):
 - Supabase Auth passkeys (beta): it stores and verifies them; nothing here, no migration. Both ceremonies go through server

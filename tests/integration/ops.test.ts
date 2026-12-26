@@ -329,7 +329,7 @@ describe('products added on the website (studio /manager/quick) reach inventory'
     const shelf = await getOpsStore().saveLocation({ name: 'Shop floor', kind: 'shop' })
     const r = await adoptWebsiteProducts([300, 305, 999], { locationId: shelf.id }, actor)
     expect(r.created).toHaveLength(1)
-    expect(r.created[0]).toMatchObject({ websiteProductId: 300, locationId: shelf.id, status: 'listed' })
+    expect(r.created[0]).toMatchObject({ websiteProductId: 300, locationId: shelf.id, status: 'listed', websiteWanted: true })
     expect(r.refused.join(' ')).toMatch(/out of stock.*#999: no longer/)
     resetSourceCache()
     const again = await adoptWebsiteProducts([300], { locationId: null }, actor)

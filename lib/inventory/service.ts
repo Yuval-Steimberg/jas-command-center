@@ -11,7 +11,7 @@ import { shekelsToAgorot } from '@/lib/money'
 import { websiteQty } from '@/lib/sync/products'
 import { AVAILABLE, FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
 import { isPriceDrop } from './slow-movers'
-import { catalogColumns, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, type WebsiteBlocker } from './catalog'
+import { catalogColumns, catalogLookFields, catalogSubject, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, CATALOG_LOOKS, type CatalogLook, type WebsiteBlocker } from './catalog'
 import { photoroomCatalog, photoroomConfigured } from './photoroom'
 import { ruleEnabled } from '@/lib/tasks/automations'
 import { driveDownloadUrls, driveFileId } from './drive'
@@ -200,6 +200,8 @@ export async function adoptWebsiteProduct(p: WebsiteProduct, opts: { locationId:
       priceMinor: p.price != null ? shekelsToAgorot(p.price) : null,
       photoUrl: p.image_url,
       websiteProductId: p.id,
+      // It is already on the website: marked so the hourly run gives its main photo the same catalog edit as ours (yuval 2026-12-26).
+      websiteWanted: true,
       source: 'manual',
       createdBy: actor.email,
     },
@@ -755,6 +757,42 @@ export const AUTO_PUBLISH_ITEM_MS = 20_000
  * them as `deferred`. Without it a slow Photoroom killed the whole serverless
  * function at its time limit (Nov 2026: every hourly sweep 504'd for two days).
  */
+/**
+ * The catch-up of items ALREADY on the website. Held (off) unless
+ * PHOTOROOM_BACKLOG=on: yuval saw the first results on 2026-12-26 (props on the
+ * table, faint shadow) and the look is being chosen before credit is spent on
+ * ~280 photos that would be redone. New items going up still get their photo.
+ */
+const backlogOn = () => process.env.PHOTOROOM_BACKLOG?.trim().toLowerCase() === 'on'
+
+/**
+ * Preview catalog looks for a few items, WITHOUT changing them: each look is
+ * made and stored as a new file, and only the links come back. One Photoroom
+ * call per look per item. For choosing the look (/api/cron/catalog-preview).
+ */
+export async function previewCatalogLooks(skus: readonly string[], looks: readonly CatalogLook[] = CATALOG_LOOKS): Promise<{ sku: string; subject: string | null; original: string | null; looks: Partial<Record<CatalogLook, string>>; errors: string[] }[]> {
+  const store = getOpsStore()
+  const out = []
+  for (const sku of skus.slice(0, 4)) {
+    const item = await store.getItemBySku(sku)
+    const row = { sku, subject: catalogSubject(item?.category), original: item?.photoUrl ?? null, looks: {} as Partial<Record<CatalogLook, string>>, errors: [] as string[] }
+    out.push(row)
+    if (!item?.photoUrl?.startsWith('https://')) { row.errors.push(item ? 'no https photo' : 'not found'); continue }
+    const img = await fetchImage(item.photoUrl)
+    if (!img) { row.errors.push('the photo could not be downloaded'); continue }
+    await Promise.all(looks.map(async (look) => {
+      const r = await photoroomCatalog(img.bytes, img.type, { custom: catalogLookFields(look, { background: process.env.PHOTOROOM_BACKGROUND, subject: row.subject }) })
+      if (!r.ok) { row.errors.push(`${look}: ${r.message}`); return }
+      try {
+        row.looks[look] = await uploadInventoryPhoto(r.bytes, r.type)
+      } catch (e) {
+        row.errors.push(`${look}: not stored (${e instanceof Error ? e.message : String(e)})`)
+      }
+    }))
+  }
+  return out
+}
+
 export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: number } = {}): Promise<{ listed: number; photos: number; waiting: number; deferred: number; problems: string[] }> {
   const store = getOpsStore()
   const items = await store.listItems({ websiteWanted: true, statuses: ['in_storage', 'listed', 'reserved'], limit: 1000 })
@@ -785,7 +823,7 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
         // A catalog photo that failed while publishing must show in the sync result, not only on the item card.
         else if (r.catalogWarning) out.problems.push(`${item.sku}: ${r.catalogWarning}`)
       } else if (r.state === 'failed') out.problems.push(`${item.sku}: ${r.message}`)
-    } else if (budget > 0 && !accountDown && photoroomConfigured() && needsCatalogPhoto(item)) {
+    } else if (backlogOn() && budget > 0 && !accountDown && photoroomConfigured() && needsCatalogPhoto(item)) {
       if (outOfTime()) { out.deferred++; continue }
       budget--
       const made = await ensureCatalogPhoto(item, actor, { deadline })

@@ -67,6 +67,7 @@ beforeEach(() => {
   resetSourceCache()
   g.__ccOpsData = emptyData()
   for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'WEBSITE_COMMAND_CENTER_KEY']) delete process.env[k]
+  process.env.PHOTOROOM_BACKLOG = 'on'
   pr.calls = 0
   pr.fail = false
   pr.noCredit = false
@@ -207,6 +208,22 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     await editItem(i.id, cur.version, { photoUrl: 'https://img.example/better.jpg' }, actor)
     expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 1 })
     expect([...w.products.values()][0]).toMatchObject({ image_url: 'https://store.example/catalog-2.jpg', images: ['https://img.example/better.jpg', 'https://img.example/side.jpg'] })
+  })
+
+  it('the backlog of LISTED items waits while PHOTOROOM_BACKLOG is not on; a new item still gets its photo', async () => {
+    await connect()
+    const listed = await newItem()
+    await publishIfReady(listed.id, actor)
+    const cur = (await getOpsStore().getItem(listed.id))!
+    await editItem(listed.id, cur.version, { photoUrl: 'https://img.example/better.jpg' }, actor)
+    delete process.env.PHOTOROOM_BACKLOG
+    const before = pr.calls
+    await newItem({ title: 'כיסא' })
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ listed: 1, photos: 1 })
+    expect(pr.calls - before).toBe(1)
+    expect((await getOpsStore().getItem(listed.id))!.catalogPhotoFrom).toBe('https://img.example/orig.jpg')
+    process.env.PHOTOROOM_BACKLOG = 'on'
+    expect(await runWebsiteAutoPublish(actor)).toMatchObject({ photos: 1 })
   })
 
   it('a run out of time starts nothing more: the item waits for the next run, nothing is recorded against it', async () => {
