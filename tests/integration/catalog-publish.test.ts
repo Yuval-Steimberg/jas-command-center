@@ -29,7 +29,7 @@ vi.mock('@/lib/inventory/photos', async (orig) => ({
 const ck = vi.hoisted(() => ({ calls: 0, result: { ok: true, damaged: null, retake: null } as unknown }))
 vi.mock('@/lib/inventory/photo-check', () => ({ checkCatalogPhoto: async () => (ck.calls++, ck.result) }))
 
-const { publishIfReady, runWebsiteAutoPublish, setCatalogPhotoOff, setShownOnWebsite, editItem, dropPrice } = await import('@/lib/inventory/service')
+const { publishIfReady, runWebsiteAutoPublish, setCatalogPhotoOff, setShownOnWebsite, editItem, dropPrice, checkExistingCatalogPhotos } = await import('@/lib/inventory/service')
 
 const actor = { email: 'owner@jas.test', name: 'Owner' }
 const g = globalThis as unknown as { __ccOpsData?: ReturnType<typeof emptyData> }
@@ -83,7 +83,7 @@ beforeEach(() => {
   // The item's photo: any https://img.example link answers with a small JPEG.
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input)
-    if (url.startsWith('https://img.example/')) return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    if (/^https:\/\/(img|store)\.example\//.test(url)) return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { status: 200, headers: { 'content-type': 'image/jpeg' } })
     return realFetch(input, init)
   }) as typeof fetch
 })
@@ -147,6 +147,25 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     const r = await runWebsiteAutoPublish(actor)
     expect(r.photos).toBe(1)
     expect(r.problems.join(' ')).toMatch(/not compared with the original \(timeout\)/)
+  })
+
+  it('checking photos made before the check: reading changes nothing; applying drops a damaged edit and marks a poor photo', async () => {
+    const w = await connect()
+    const i = await newItem()
+    await runWebsiteAutoPublish(actor)
+    const p = [...w.products.values()][0]!
+    ck.result = { ok: true, damaged: null, retake: 'ספרים על השולחן' }
+    await checkExistingCatalogPhotos([i.sku])
+    expect(retakeReason((await getOpsStore().getItem(i.id))!)).toBeNull()
+    expect((await checkExistingCatalogPhotos([i.sku], actor))[0]).toMatchObject({ applied: 'marked for a retake' })
+    expect(p.image_url).toBe('https://store.example/catalog-1.jpg')
+    ck.result = { ok: true, damaged: 'הרגל נמחקה', retake: null }
+    expect((await checkExistingCatalogPhotos([i.sku], actor))[0]).toMatchObject({ applied: 'back to the original photo' })
+    expect(p.image_url).toBe('https://img.example/orig.jpg')
+    expect(retakeReason((await getOpsStore().getItem(i.id))!)).toMatch(/הרגל נמחקה/)
+    // The dropped edit is not paid for again.
+    await runWebsiteAutoPublish(actor)
+    expect(pr.calls).toBe(1)
   })
 
   it('an item nobody marked is never published by the automatic step', async () => {

@@ -12,6 +12,10 @@ on:
         description: 'Only compare the existing catalog photos with their originals (up to 8 per batch, no Photoroom cost)'
         type: boolean
         default: false
+      apply:
+        description: 'With check: act on the answers (a damaged edit goes back to the original, a poor photo is marked for a retake)'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -26,10 +30,11 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SKUS: ${{ inputs.skus }}
           CHECK: ${{ inputs.check && '1' || '0' }}
+          APPLY: ${{ inputs.apply && '1' || '0' }}
         run: |
           url="${SWEEP_URL%/sweep}/catalog-preview"
           for batch in $SKUS; do
-            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch&check=$CHECK")
+            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch&check=$CHECK&apply=$APPLY")
             echo "HTTP $code ($batch)"
             cat /tmp/out.json; echo
           done

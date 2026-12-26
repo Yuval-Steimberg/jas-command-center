@@ -17,10 +17,12 @@ export type PhotoCheck =
 const PROMPT = `You check product photos for a second-hand furniture shop. Image 1 is the original photo. Image 2 is the same item after an automatic edit that should ONLY replace the background, add a shadow under the item and correct the light.
 Buyers decide from image 2, so it must show the real item exactly.
 
-Answer for the main item being sold (the largest, most central piece):
-- part_missing: a part of the item that is visible in image 1 is erased, broken up, has a hole, or is cut away in image 2 (look closely at thin parts: legs, taps, handles, rails, cables, glass edges). A part already outside the frame of image 1 does not count.
-- item_changed: the item's shape, colour, pattern or visible wear is clearly different. Slightly brighter light is expected and does not count.
+First write \`evidence\`: name the item, then compare it part by part between the two images (top, legs or base, handles, cables, colour, pattern).
+Then answer for the main item being sold (the largest, most central piece):
+- part_missing: you can name a specific part that is visible in image 1 and is erased, broken up, has a hole, or is cut away in image 2 (look closely at thin parts: legs, taps, handles, rails, cables, glass edges). A part that already runs out of the frame of image 1 does not count: that is cut_off.
+- item_changed: you can name a specific part whose shape, pattern or real colour is different, so a buyer would receive something other than what image 2 shows. These are expected and do NOT count: different crop, size or position in the frame, a straighter or tilted view, brighter light, stronger contrast, dark metal or wood looking a little darker or cooler, less haze.
 - wrong_item: image 2 does not show the main item, or shows mostly something else.
+Throwing a good edit away also costs the shop, so answer true to these three only for a difference you can point at.
 - cut_off: in image 1 the item itself runs out of the frame.
 - clutter: in image 2 objects that are not part of the item (other furniture, books, price stands, decorations) are still on it or beside it.
 - background_visible: in image 2 the old room is still visible, for example through glass.
@@ -31,8 +33,8 @@ const KEYS = ['part_missing', 'item_changed', 'wrong_item', 'cut_off', 'clutter'
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: [...KEYS, 'reason_he'],
-  properties: { ...Object.fromEntries(KEYS.map((k) => [k, { type: 'boolean' }])), reason_he: { type: 'string' } },
+  required: ['evidence', ...KEYS, 'reason_he'],
+  properties: { evidence: { type: 'string' }, ...Object.fromEntries(KEYS.map((k) => [k, { type: 'boolean' }])), reason_he: { type: 'string' } },
 }
 const answer = z.object({ part_missing: z.boolean(), item_changed: z.boolean(), wrong_item: z.boolean(), cut_off: z.boolean(), clutter: z.boolean(), background_visible: z.boolean(), reason_he: z.string() })
 

@@ -797,13 +797,24 @@ export async function previewCatalogLooks(skus: readonly string[], looks: readon
   return out
 }
 
-/** Run the before/after check on catalog photos that already exist. Changes no item, costs no Photoroom image. */
-export async function checkExistingCatalogPhotos(skus: readonly string[]): Promise<{ sku: string; result: PhotoCheck }[]> {
+/**
+ * Run the before/after check on catalog photos that already exist (no Photoroom cost). Without `apply` it changes
+ * nothing. With it, the item ends up as if the check had run when the photo was made: a damaged edit is dropped and
+ * the website shows the original again; a poor photo is kept and marked for a retake; a clean one is left alone.
+ */
+export async function checkExistingCatalogPhotos(skus: readonly string[], apply?: Actor): Promise<{ sku: string; result: PhotoCheck; applied?: string }[]> {
   return Promise.all(skus.slice(0, 8).map(async (sku) => {
     const item = await getOpsStore().getItemBySku(sku)
     if (!item?.photoUrl || !item.catalogPhotoUrl || item.catalogPhotoFrom !== item.photoUrl) return { sku, result: { ok: false as const, message: item ? 'no catalog photo of the current main photo' : 'not found' } }
     const [a, b] = await Promise.all([fetchImage(item.photoUrl), fetchImage(item.catalogPhotoUrl)])
-    return { sku, result: a && b ? await checkCatalogPhoto(a, b) : { ok: false as const, message: 'a photo could not be downloaded' } }
+    const result: PhotoCheck = a && b ? await checkCatalogPhoto(a, b) : { ok: false as const, message: 'a photo could not be downloaded' }
+    if (!apply || !result.ok || (!result.damaged && !result.retake)) return { sku, result }
+    const patch: ItemPatch = result.damaged ? { catalogPhotoUrl: null, catalogPhotoError: `${EDIT_DAMAGED}${result.damaged}`.slice(0, 300) } : { catalogPhotoError: `${RETAKE}${result.retake}`.slice(0, 300) }
+    const saved = await editItem(item.id, item.version, patch, apply)
+    if (!saved.ok) return { sku, result, applied: `not saved: ${saved.message}` }
+    if (!result.damaged) return { sku, result, applied: 'marked for a retake' }
+    const site = await syncWebsitePhotos(saved.item)
+    return { sku, result, applied: site.ok ? 'back to the original photo' : `original kept on the item, but the website was not updated: ${site.message}` }
   }))
 }
 
