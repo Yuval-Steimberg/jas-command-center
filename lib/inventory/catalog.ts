@@ -124,6 +124,67 @@ export const BLOCKER_LABEL: Record<WebsiteBlocker, string> = {
 }
 
 /**
+ * What the photo is OF, in the singular English Photoroom's text-guided
+ * segmentation wants, from our Hebrew category. Shop photos stand on display:
+ * a vase, a story card or a JAS miniature on a console table are kept by the
+ * default cut-out, so the buyer cannot tell what is for sale (yuval, 2026-12-26).
+ * null = no rule matched ("אחר" and the like): the default cut-out is used.
+ * Order matters: the first match wins, compounds before their parts.
+ */
+const SUBJECTS: readonly (readonly [RegExp, string])[] = [
+  [/קונסול/, 'console table'],
+  [/שולחן/, 'table'],
+  [/כיסא|כסא/, 'chair'],
+  [/שרפרף/, 'stool'],
+  [/כורס/, 'armchair'],
+  [/ספה/, 'sofa'],
+  [/ספסל/, 'bench'],
+  [/ויטרינ/, 'display cabinet'],
+  [/מזנון/, 'sideboard'],
+  [/שיד/, 'chest of drawers'],
+  [/כוננית|מדפים/, 'shelf'],
+  [/ארו/, 'cabinet'],
+  [/מתלה/, 'clothes rack'],
+  [/מנור|תאורה/, 'lamp'],
+]
+export function catalogSubject(category: string | null | undefined): string | null {
+  const c = (category ?? '').trim()
+  if (!c) return null
+  for (const [re, en] of SUBJECTS) if (re.test(c)) return en
+  return null
+}
+
+/** Shop props that must never stay in a catalog photo. */
+export const CATALOG_NEGATIVE = 'vase, plant, flower, sign, card, price tag, label, decoration, miniature'
+
+/**
+ * Catalog looks. `current` = what production makes today. `focused` keeps only
+ * the item named by its category. `grounded` = focused + Photoroom's newer
+ * shadow model with fixed values, so every product sits on the floor the same way.
+ * Previewed before any becomes the default (/api/cron/catalog-preview).
+ */
+export type CatalogLook = 'current' | 'focused' | 'grounded'
+export const CATALOG_LOOKS: readonly CatalogLook[] = ['current', 'focused', 'grounded']
+/** The header the newer shadow model needs (docs.photoroom.com AI Shadows, read 2026-12-26). */
+export const SHADOW_MODEL_HEADER = { 'pr-ai-shadows-model-version': '2026-04-15' } as const
+
+export function catalogLookFields(look: CatalogLook, opts: { background?: string; lighting?: boolean; subject?: string | null } = {}): { fields: Record<string, string>; headers: Record<string, string> } {
+  const fields = catalogEditFields(opts)
+  if (look === 'current') return { fields, headers: {} }
+  if (opts.subject) fields['segmentation.prompt'] = opts.subject
+  fields['segmentation.negativePrompt'] = CATALOG_NEGATIVE
+  fields.padding = '0.08'
+  if (look === 'focused') return { fields, headers: {} }
+  fields['shadow.mode'] = 'ai.auto-with-overrides'
+  fields['shadow.softnessOverride'] = '0.4'
+  fields['shadow.intensityOverride'] = '0.7'
+  fields['shadow.spreadOverride'] = 'short'
+  fields['shadow.directionOverride'] = 'behind'
+  fields['shadow.subjectPoseOverride'] = 'upright'
+  return { fields, headers: { ...SHADOW_MODEL_HEADER } }
+}
+
+/**
  * The Photoroom v2/edit fields (docs.photoroom.com, image editing API, read
  * 2026-11-06). Only operations that work AROUND the product. 4:5 because the
  * website's shop cards are 4:5 with object-cover: a square would be cropped.

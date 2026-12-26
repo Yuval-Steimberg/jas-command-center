@@ -1,0 +1,30 @@
+name: Catalog photo preview
+
+# Makes the catalog looks (lib/inventory/catalog.ts CATALOG_LOOKS) for a few
+# items and prints the links. Changes no item. Each look costs one Photoroom image.
+on:
+  workflow_dispatch:
+    inputs:
+      skus:
+        description: 'Item codes, comma separated, up to 4 per batch; batches separated by spaces'
+        required: true
+
+permissions: {}
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Make the looks
+        env:
+          SWEEP_URL: ${{ secrets.SWEEP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SKUS: ${{ inputs.skus }}
+        run: |
+          url="${SWEEP_URL%/sweep}/catalog-preview"
+          for batch in $SKUS; do
+            code=$(curl -sS -o /tmp/out.json -w '%{http_code}' --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$url?skus=$batch")
+            echo "HTTP $code ($batch)"
+            cat /tmp/out.json; echo
+          done

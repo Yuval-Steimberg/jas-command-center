@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogEditFields, catalogState, isAccountFailure, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
+import { catalogEditFields, catalogLookFields, catalogSubject, catalogState, isAccountFailure, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
 
 const base = { photoUrl: 'https://p/orig.jpg', extraPhotos: ['https://p/side.jpg'], catalogPhotoUrl: null as string | null, catalogPhotoFrom: null as string | null, catalogPhotoOff: false, catalogPhotoError: null as string | null }
 
@@ -84,5 +84,28 @@ describe('ready for the website, with nobody pressing anything', () => {
   })
   it('no photo, sold or no stock', () => {
     expect(websiteBlockers({ ...ready, photoUrl: null, status: 'sold', quantity: 0 }, locs)).toEqual(['status', 'photo', 'stock'])
+  })
+})
+
+describe('catalog looks', () => {
+  it('names the item from its Hebrew category, compounds first; unknown = no prompt', () => {
+    expect(catalogSubject('קונסולה')).toBe('console table')
+    expect(catalogSubject('שולחן צד , חרדל')).toBe('table')
+    expect(catalogSubject('כיסא בר')).toBe('chair')
+    expect(catalogSubject('שידת לילה')).toBe('chest of drawers')
+    expect(catalogSubject('אחר')).toBeNull()
+    expect(catalogSubject(null)).toBeNull()
+  })
+  it('current = production fields; focused keeps the named item and drops shop props; grounded adds the fixed shadow model', () => {
+    expect(catalogLookFields('current')).toEqual({ fields: catalogEditFields(), headers: {} })
+    const f = catalogLookFields('focused', { subject: 'table' })
+    expect(f.fields).toMatchObject({ 'segmentation.prompt': 'table', 'shadow.mode': 'ai.soft' })
+    expect(f.fields['segmentation.negativePrompt']).toMatch(/vase.*price tag/)
+    expect(catalogLookFields('focused', { subject: null }).fields).not.toHaveProperty('segmentation.prompt')
+    const g = catalogLookFields('grounded', { subject: 'table' })
+    expect(g.fields).toMatchObject({ 'shadow.mode': 'ai.auto-with-overrides', 'shadow.subjectPoseOverride': 'upright' })
+    expect(g.headers).toEqual({ 'pr-ai-shadows-model-version': '2026-04-15' })
+    // Never an AI change to the item itself.
+    expect(Object.keys(g.fields).join(' ')).not.toMatch(/uncrop|expand|upscale|beautif|describeAnyChange/i)
   })
 })
