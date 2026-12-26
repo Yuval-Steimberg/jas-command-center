@@ -50,3 +50,12 @@ describe('labelCoverage', () => {
     expect(labelCoverage(items, []).never.items).toBe(1)
   })
 })
+
+describe('labelWarnings', () => {
+  it('flags ₪1 prices in stock and items no longer in stock, and nothing else', async () => {
+    const { labelWarnings } = await import('@/lib/inventory/label-due')
+    const w = labelWarnings([item('a', 'JAS-1', 100), item('b', 'JAS-2', 101), item('c', 'JAS-3', 5000, 'sold'), item('d', 'JAS-4', null)])
+    expect(w.placeholder.map((i) => i.id)).toEqual(['a'])
+    expect(w.notInStock.map((i) => i.id)).toEqual(['c'])
+  })
+})

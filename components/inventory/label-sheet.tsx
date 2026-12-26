@@ -1,6 +1,6 @@
 import 'server-only'
 import type { Item } from '@/lib/ops/types'
-import { itemUrl, qrSvg } from '@/lib/inventory/qr'
+import { labelUrl, qrSvg } from '@/lib/inventory/qr'
 import { barcodeSvg, isEncodable } from '@/lib/inventory/barcode'
 import { formatAgorot } from '@/lib/money'
 import { LABEL_CODES, LABEL_ROLL, capacity, labelDimensions, placeOnSheets, priceFontPt, type SheetLayout } from '@/lib/inventory/label'
@@ -80,7 +80,7 @@ function WithBarcode({ r, lang, widthMm, heightMm }: { r: Rendered; lang: 'en' |
 }
 
 export async function LabelSheet({ items, lang = 'en', format = 'sheet', layout, start = 1 }: { items: Item[]; lang?: 'en' | 'he'; format?: 'sheet' | 'roll'; layout: SheetLayout; start?: number }) {
-  const rendered: Rendered[] = await Promise.all(items.map(async (i) => ({ i, qr: await qrSvg(itemUrl(i.id), { dark: '#000000' }), bars: LABEL_CODES.barcode && isEncodable(i.sku) ? barcodeSvg(i.sku) : null })))
+  const rendered: Rendered[] = await Promise.all(items.map(async (i) => ({ i, qr: await qrSvg(labelUrl(i.sku, i.id), { dark: '#000000' }), bars: LABEL_CODES.barcode && isEncodable(i.sku) ? barcodeSvg(i.sku) : null })))
 
   if (format === 'roll') {
     const { widthMm: w, heightMm: h } = LABEL_ROLL

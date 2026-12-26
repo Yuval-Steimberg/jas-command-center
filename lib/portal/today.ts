@@ -114,6 +114,8 @@ export function classifyScan(raw: string): Scanned {
   if (!s) return { kind: 'empty' }
   const item = /\/(?:inventory|shop\/items)\/([0-9a-f-]{36})(?:[/?#]|$)/i.exec(s)
   if (item) return { kind: 'item', id: item[1]!.toLowerCase() }
+  const label = /\/I\/([A-Z0-9-]{1,24})\/?$/i.exec(s)
+  if (label) return { kind: 'sku', code: label[1]!.toUpperCase() }
   const gift = /^https:\/\/[^/\s]+\/gift\/([A-Za-z0-9_-]{16,128})\/?(?:[?#].*)?$/.exec(s)
   if (gift) return { kind: 'gift_url', token: gift[1]! }
   const code = GIFT_CODE.exec(s)

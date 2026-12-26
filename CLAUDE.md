@@ -253,7 +253,11 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
 - Labels: QR (item link) + Code 128-B of the SKU (`lib/inventory/barcode.ts`, decoded by zxing when written), `/shop/labels?ids=`.
   Every label: price (largest), code, name, measurements, QR (yuval 2026-12-26: phone camera for now, so QR only, the freed
   space goes to a bigger QR and price; `LABEL_CODES.barcode` in `lib/inventory/label.ts` brings the Code 128 strip back for a 1D scanner;
-  older labels with both still scan). Barcode/QR carry ONLY the code/link, never the price (a price
+  older labels with both still scan). The label QR holds `labelUrl` = HTTPS://<APP>/I/<CODE> in capitals (QR alphanumeric mode:
+  29×29 instead of 37×37 for /inventory/<uuid>), opened by `app/I/[code]`; `codeInLink` lets the till, count and portal scan read it.
+  The labels page flags ₪1-or-less prices (`placeholderPrice`) and items no longer in stock before printing; it never changes them.
+  /shop/items shows "in stock / with label / without label" from `labelCoverage` (its "N במערכת" includes sold items).
+  Barcode/QR carry ONLY the code/link, never the price (a price
   change must not make a printed barcode wrong). `lib/inventory/label.ts` (pure, tested): default = A4 sticker sheets (`SHEET_LAYOUTS`
   24/21/14 per page, each label at its exact mm position, `?start=N` skips used positions, `placeOnSheets`/`nextStart`);
   `?format=roll` = one 62 × 40 mm label per page for a Brother QL (`@page` set only on that page; `&print=1` auto-opens print there).

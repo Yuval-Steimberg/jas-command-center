@@ -8,7 +8,7 @@ import type { Item } from '@/lib/ops/types'
 import { buildHandovers, type Handover } from './handovers'
 import { keptQty, saleMoney, type PaymentMethod, type Sale, type SaleMoney } from './model'
 import { refundMethodOf, refundTable } from './returns'
-import { fromHebrewLayout, itemIdInLink, looksLikeCode } from '@/lib/inventory/scan-code'
+import { codeInLink, fromHebrewLayout, itemIdInLink, looksLikeCode } from '@/lib/inventory/scan-code'
 import { skuCandidates } from '@/lib/inventory/model'
 import { israelDate } from '@/lib/time'
 
@@ -144,7 +144,7 @@ export async function returnSearch(q: string, today = new Date()): Promise<Retur
     const code = fromHebrewLayout(text)
     const id = itemIdInLink(code)
     let hit = id ? await ops.getItem(id) : null
-    for (const sku of id ? [] : skuCandidates(code)) {
+    for (const sku of id ? [] : skuCandidates(codeInLink(code) ?? code)) {
       if (hit) break
       hit = await ops.getItemBySku(sku)
     }

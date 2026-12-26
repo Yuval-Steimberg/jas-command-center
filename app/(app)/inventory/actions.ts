@@ -1,6 +1,6 @@
 'use server'
 
-import { fromHebrewLayout } from '@/lib/inventory/scan-code'
+import { codeInLink, fromHebrewLayout } from '@/lib/inventory/scan-code'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requirePermission, userCan, type CurrentUser } from '@/lib/auth/session'
@@ -446,7 +446,7 @@ export async function findBySkuAction(_p: ActionState, f: FormData): Promise<Act
   let target = /\/(?:inventory|shop\/items)\/([0-9a-f-]{36})/i.exec(raw)?.[1] ?? null
   try {
     // 4-digit serials (JAS-0042), and the 6-digit codes printed before migration 0010 renumbered those items.
-    for (const sku of skuCandidates(raw)) {
+    for (const sku of skuCandidates(codeInLink(raw) ?? raw)) {
       if (target) break
       target = (await getOpsStore().getItemBySku(sku))?.id ?? null
     }

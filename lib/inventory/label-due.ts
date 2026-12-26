@@ -74,3 +74,12 @@ export function labelCoverage(items: readonly Item[], prints: readonly LabelPrin
   }
   return c
 }
+
+/** A price that looks like a placeholder or a test (₪1 or less): flagged before printing, never changed here. */
+export const PLACEHOLDER_PRICE_MINOR = 100
+export const placeholderPrice = (item: Pick<Item, 'priceMinor'>): boolean => item.priceMinor != null && item.priceMinor > 0 && item.priceMinor <= PLACEHOLDER_PRICE_MINOR
+
+/** Items about to be printed that should be looked at first: a ₪1-style price, or no longer in stock (sold, delivered…). */
+export function labelWarnings(items: readonly Item[]): { placeholder: Item[]; notInStock: Item[] } {
+  return { placeholder: items.filter((i) => inStock(i) && placeholderPrice(i)), notInStock: items.filter((i) => !inStock(i)) }
+}
