@@ -1,4 +1,5 @@
 import type { Item } from '@/lib/ops/types'
+import { sortByAngle } from './angles'
 
 /**
  * Catalog photos and "goes on the website by itself" (owner, 2026-11-06).
@@ -38,7 +39,8 @@ export function currentCatalogPhoto(item: Pick<Item, 'photoUrl' | 'catalogPhotoU
  */
 export function websitePhotos(item: Pick<Item, 'photoUrl' | 'extraPhotos' | 'catalogPhotoUrl' | 'catalogPhotoFrom' | 'catalogPhotoOff'>): { main: string; gallery: string[] } {
   const catalog = currentCatalogPhoto(item)
-  const originals = [item.photoUrl, ...(item.extraPhotos ?? [])].filter(https)
+  // Extra angles in a fixed order (side, back, inside, close-up, wear), each keeping its label (`angles.ts`).
+  const originals = [item.photoUrl, ...sortByAngle(item.extraPhotos ?? [])].filter(https)
   const main = catalog ?? item.photoUrl ?? ''
   const gallery = (catalog ? originals : originals.slice(1)).filter((u, i, all) => u !== main && all.indexOf(u) === i).slice(0, 30)
   return { main, gallery }

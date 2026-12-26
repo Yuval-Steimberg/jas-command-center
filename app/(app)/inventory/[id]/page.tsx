@@ -1,4 +1,5 @@
 import { WebsitePhotoPanel } from '@/components/inventory/website-photo'
+import { AngleStrip } from '@/components/inventory/angle-strip'
 import { photoroomConfigured } from '@/lib/inventory/photoroom'
 import Link from 'next/link'
 import { renewalLabel } from '@/lib/inventory/renewal'
@@ -108,16 +109,7 @@ export default async function ItemPage({ params, searchParams }: { params: { id:
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={item.photoUrl} alt={item.title} className="aspect-square w-full rounded-md border border-line object-cover" />
               ) : <div className="grid aspect-square w-full place-items-center rounded-md border border-dashed border-line text-xs text-muted">No photo</div>}
-              {item.extraPhotos?.length ? (
-                <div className="flex flex-wrap gap-2 sm:col-span-2">
-                  {item.extraPhotos.map((u) => (
-                    <a key={u} href={u} target="_blank" rel="noreferrer">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={u} alt="" className="h-20 w-20 rounded-md border border-line object-cover" />
-                    </a>
-                  ))}
-                </div>
-              ) : null}
+              {item.extraPhotos?.length ? <div className="sm:col-span-2"><AngleStrip lang="en" photos={item.extraPhotos} size="h-20 w-20" /></div> : null}
               <dl className="grid grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1.5 text-sm">
                 <dt className="text-muted">Location</dt><dd>{item.locationId ? labels.get(item.locationId) : '—'}</dd>
                 {item.origin ? <><dt className="text-muted">Came from</dt><dd dir="auto">{item.origin}</dd></> : null}
@@ -281,6 +273,7 @@ export default async function ItemPage({ params, searchParams }: { params: { id:
               <CardHeader title="Edit details" />
               <CardBody>
                 <ItemForm
+                  key={item.version}
                   lang="en" base="/inventory" mode="edit" initial={valuesOf(item)} hidden={hidden}
                   quantityEditable={item.websiteProductId == null}
                 />

@@ -17,7 +17,7 @@ import { CONDITION_OF_RENEWAL, parseRenewalLevel } from '@/lib/inventory/renewal
 import { PLACE_NEW, isPlace, matchNamed, matchPlace } from '@/lib/inventory/places'
 import { ITEM_CATEGORIES } from '@/lib/inventory/categories'
 import { openSaleOf } from '@/lib/sales/service'
-import { publishInBackground } from '@/lib/inventory/publish-background'
+import { publishInBackground, syncPhotosInBackground } from '@/lib/inventory/publish-background'
 import {
   adoptWebsiteProducts, copyDrivePhotosMany, createManualItem, dropPrice, hideWebsiteProducts, listManyOnWebsite, disposeItem, editItem, intakeFromFurniture, listOnWebsite, markDelivered, moveItem, releaseItem, reserveItem, returnItem, sellInStore, setListingPublished, setShownOnWebsite,
   autoPublishDue, publishIfReady, remakeCatalogPhoto, setCatalogPhotoOff,
@@ -256,7 +256,12 @@ export async function editItemAction(_p: ActionState, f: FormData): Promise<Acti
     patch.quantity = n
     patch.kind = n > 1 ? 'batch' : 'unique'
   }
-  const res = await act(['inventory:write'], 'inventory.edit', `item:${id.data}`, { fields: Object.keys(patch) }, (u) => editItem(id.data, v, patch, actorOf(u)), [`/inventory/${id.data}`, '/inventory', `/shop/items/${id.data}`])
+  let who: CurrentUser | undefined
+  const before = await getOpsStore().getItem(id.data).catch(() => null)
+  const res = await act(['inventory:write'], 'inventory.edit', `item:${id.data}`, { fields: Object.keys(patch) }, (u) => { who = u; return editItem(id.data, v, patch, actorOf(u)) }, [`/inventory/${id.data}`, '/inventory', `/shop/items/${id.data}`])
+  // Angles added or changed on a listed item: its website gallery follows (a new main photo waits for its catalog photo).
+  const photosChanged = patch.extraPhotos !== undefined && JSON.stringify(patch.extraPhotos) !== JSON.stringify(before?.extraPhotos ?? [])
+  if (res.ok && who && photosChanged && before?.websiteProductId != null) await syncPhotosInBackground(id.data, who)
   return res.ok ? withWebsiteNote(res, await autoPublishAfter(id.data)) : res
 }
 
