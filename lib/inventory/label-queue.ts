@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { DEFAULT_SHEET, SHEET_LAYOUTS, clampStart, freeSlots, nextStart, type SheetLayoutId } from './label'
+import { DEFAULT_SHEET, SHEET_LAYOUTS, capacity, clampStart, freeSlots, nextStart, type SheetLayoutId } from './label'
 
 /**
  * The print queue for A4 sticker sheets, kept on this device (the shop's
@@ -82,5 +82,12 @@ export function useLabelQueue(): LabelQueue | null {
 }
 
 export const queueFree = (q: LabelQueue) => freeSlots(SHEET_LAYOUTS[q.layout], q.start)
+
+/** Sheets the queue needs: the one in the printer (from its start position) plus fresh ones. */
+export function queueSheets(q: LabelQueue): number {
+  const free = queueFree(q)
+  if (q.ids.length <= free) return 1
+  return 1 + Math.ceil((q.ids.length - free) / capacity(SHEET_LAYOUTS[q.layout]))
+}
 
 export const queueHref = (q: LabelQueue) => `/shop/labels?ids=${q.ids.join(',')}&format=sheet&layout=${q.layout}&start=${q.start}&from=queue`

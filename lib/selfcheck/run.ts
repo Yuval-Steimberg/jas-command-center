@@ -30,6 +30,8 @@ import { addDays, israelDate } from '@/lib/time'
 import { getOpsSnapshot } from '@/lib/ops/snapshot'
 import { getOpsStore } from '@/lib/ops'
 import { getLabelPrintStore } from '@/lib/inventory/label-prints'
+import { labelCoverage, placeholderPrice } from '@/lib/inventory/label-due'
+import { AVAILABLE } from '@/lib/inventory/model'
 import { getWeeklyStore } from '@/lib/weekly/store'
 import { getWeeklyReadStore } from '@/lib/weekly/reads'
 import { syncStatus } from '@/lib/sync/run'
@@ -174,7 +176,15 @@ export async function runSelfCheck(now = new Date()) {
     ),
     // Label print history (migration 0021): /shop/labels/due and "הדפסתי" need it.
     getLabelPrintStore().list().then(
-      (rows): Probe => ({ section: 'ops', name: 'Label prints (migration 0021)', state: 'ok', latencyMs: null, detail: `${rows.length} items with a recorded label` }),
+      async (rows): Promise<Probe> => {
+        // Counts only: the stock split by label, the same numbers /shop/labels/due shows (units, items in brackets).
+        const stock = await getOpsStore().listItems({ statuses: [...AVAILABLE], limit: 5000 })
+        const c = labelCoverage(stock, rows)
+        // Item codes only (no names): in-stock items priced ₪1 or less, flagged on the labels page before printing.
+        const ones = stock.filter((i) => i.quantity > 0 && placeholderPrice(i)).map((i) => i.sku).sort()
+        const f = (g: { items: number; units: number }) => `${g.units}u/${g.items}i`
+        return { section: 'ops', name: 'Label prints (migration 0021)', state: 'ok', latencyMs: null, detail: `${rows.length} items with a recorded label; stock ${f(c.total)} = current ${f(c.current)} + old price ${f(c.price)} + never ${f(c.never)} + no price ${f(c.noPrice)}; priced <=1 ILS: ${ones.length}${ones.length ? ` (${ones.slice(0, 40).join(' ')})` : ''}` }
+      },
       (e): Probe =>
         e instanceof OpsSetupError
           ? { section: 'ops', name: 'Label prints (migration 0021)', state: 'not_configured', latencyMs: null, detail: 'run 0021_label_prints.sql' }

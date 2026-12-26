@@ -9,7 +9,7 @@ import { clampStart, labelFormat, sheetLayout } from '@/lib/inventory/label'
 
 export const dynamic = 'force-dynamic'
 
-/** Printable labels (QR + Code 128). ?ids=a,b,c — or no ids for every item in storage. ?format=roll|sheet, ?layout=24|21|14, ?start=N (A4 sticker sheets). */
+/** Printable labels (QR; Code 128 too when LABEL_CODES.barcode). ?ids=a,b,c — or no ids for every item in storage. ?format=roll|sheet, ?layout=24|21|14, ?start=N (A4 sticker sheets). */
 export default async function LabelsPage({ searchParams }: { searchParams?: { ids?: string; format?: string; layout?: string; start?: string } }) {
   await requirePageAccess('inventory:read')
   const ids = (searchParams?.ids ?? '').split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 200)

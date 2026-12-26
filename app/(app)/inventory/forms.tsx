@@ -111,10 +111,11 @@ const SCAN_TEXT = {
   he: { code: 'קוד', placeholder: 'סריקה או הקלדת קוד, למשל JAS-0123 או 123', open: 'פתיחת פריט', looking: 'מחפש…', camera: 'סריקה במצלמה', stop: 'עצירת המצלמה', unsupported: 'הדפדפן הזה לא קורא קודים מהמצלמה. השתמשו בסורק או הקלידו את הקוד.' },
 }
 
-export function ScanBox({ base = '/inventory', lang = 'en' }: { base?: '/inventory' | '/shop'; lang?: 'en' | 'he' }) {
+export function ScanBox({ base = '/inventory', lang = 'en', autoCamera = false }: { base?: '/inventory' | '/shop'; lang?: 'en' | 'he'; autoCamera?: boolean }) {
   const t = SCAN_TEXT[lang]
   const [state, run] = useFormState<ActionState, FormData>(findBySkuAction, {})
-  const [camera, setCamera] = useState<'off' | 'on' | 'unsupported'>('off')
+  // The shop's scan screen opens with the camera already on (one tap fewer to a sale); a refused camera says so.
+  const [camera, setCamera] = useState<'off' | 'on' | 'unsupported'>(autoCamera ? 'on' : 'off')
   const video = useRef<HTMLVideoElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const code = useRef<HTMLInputElement>(null)

@@ -365,7 +365,7 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
             </div>
           </dl>
           {problem && lines.length ? <p role="status" className="text-sm font-medium text-warn">{problem}</p> : null}
-          {problem ? <button type="button" disabled className="h-12 rounded-full bg-sunken px-4 text-base font-semibold text-muted">{t.sell}</button> : <BigSubmit label={toTerminal ? ts.sellToTerminal : t.sell} busy={t.selling} />}
+          {problem ? <button type="button" disabled className="h-12 rounded-full bg-sunken px-4 text-base font-semibold text-muted">{t.sell}</button> : <BigSubmit label={toTerminal ? `${ts.sellToTerminal} · ${formatAgorot(paidMinor)}` : t.sell} busy={t.selling} />}
           <Outcome state={state} />
         </section>
       </form>

@@ -405,8 +405,8 @@ const saleHe: SaleCopy = {
   terminalApproveFailed: 'שולם ונרשם, אבל Grow לא אישר את קריאת האישור',
   terminalOff: 'המסופון עוד לא מחובר (חסר',
   terminalMethod: 'אשראי · מסופון',
-  terminalAuto: 'בלחיצה על מכירה הסכום נשלח למסופון. התשלום נרשם כשהלקוח/ה משלם/ת שם.',
-  sellToTerminal: 'מכירה ושליחה למסופון',
+  terminalAuto: 'בלחיצה על ״שליחה למסופון״ הסכום נשלח למסופון. התשלום נרשם כשהלקוח/ה משלם/ת שם.',
+  sellToTerminal: 'שליחה למסופון',
 }
 export const SALE_COPY: Record<Lang, SaleCopy> = { en: saleEn, he: saleHe }
 export const PAYMENT_STATE_HE = { unpaid: 'לא שולם', deposit: 'שולמה מקדמה', paid: 'שולם', overpaid: 'מגיע החזר', nothing_due: 'אין חוב' } as const

@@ -112,3 +112,34 @@ describe('A4 sticker sheets', () => {
     expect(labelDimensions(null)).toBeNull()
   })
 })
+
+describe('short label link (HTTPS://…/I/JAS-0218)', () => {
+  const items = [{ id: '11111111-1111-1111-1111-111111111111', sku: 'JAS-0218' }]
+  it('reads the code out of the link', async () => {
+    const { codeInLink, looksLikeCode } = await import('@/lib/inventory/scan-code')
+    expect(codeInLink('HTTPS://JAS-COMMAND-CENTER.VERCEL.APP/I/JAS-0218')).toBe('JAS-0218')
+    expect(codeInLink('https://x.app/i/jas-0218/')).toBe('JAS-0218')
+    expect(codeInLink('JAS-0218')).toBeNull()
+    expect(looksLikeCode('HTTPS://JAS-COMMAND-CENTER.VERCEL.APP/I/JAS-0218')).toBe(true)
+  })
+  it('matches the item at the till and in the count', async () => {
+    const { matchScan } = await import('@/lib/inventory/scan-code')
+    expect(matchScan('HTTPS://JAS-COMMAND-CENTER.VERCEL.APP/I/JAS-0218', items)?.sku).toBe('JAS-0218')
+    expect(matchScan('HTTPS://JAS-COMMAND-CENTER.VERCEL.APP/I/JAS-0219', items)).toBeNull()
+  })
+  it('the portal scan treats it as a code', async () => {
+    const { classifyScan } = await import('@/lib/portal/today')
+    expect(classifyScan('HTTPS://JAS-COMMAND-CENTER.VERCEL.APP/I/JAS-0218')).toEqual({ kind: 'sku', code: 'JAS-0218' })
+  })
+})
+
+describe('queueSheets', () => {
+  it('counts the sheet in the printer plus fresh ones', async () => {
+    const { queueSheets } = await import('@/lib/inventory/label-queue')
+    const q = (n: number, start: number) => ({ ids: Array.from({ length: n }, (_, i) => String(i)), layout: '24' as const, start })
+    expect(queueSheets(q(10, 1))).toBe(1)
+    expect(queueSheets(q(24, 1))).toBe(1)
+    expect(queueSheets(q(134, 1))).toBe(6)
+    expect(queueSheets(q(134, 20))).toBe(7)
+  })
+})

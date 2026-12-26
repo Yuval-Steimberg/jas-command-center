@@ -5,7 +5,7 @@ import { getOpsStore } from '@/lib/ops'
 import { loadOps } from '@/lib/ops/guard'
 import { requirePageAccess } from '@/lib/auth/session'
 import { getLabelPrintStore } from '@/lib/inventory/label-prints'
-import { ON_FLOOR, labelsDue, type DueLabel } from '@/lib/inventory/label-due'
+import { ON_FLOOR, labelCoverage, labelsDue, type CoverageGroup, type DueLabel, type LabelCoverage } from '@/lib/inventory/label-due'
 import { formatAgorot } from '@/lib/money'
 import { formatDay } from '@/lib/format'
 
@@ -19,8 +19,9 @@ export const dynamic = 'force-dynamic'
 export default async function LabelsDuePage() {
   await requirePageAccess('inventory:read')
   const res = await loadOps(async () => {
-    const [items, prints] = await Promise.all([getOpsStore().listItems({ statuses: [...ON_FLOOR] }), getLabelPrintStore().list()])
-    return labelsDue(items, prints)
+    // Same cap as the shop home's stock numbers (breakdown-view), so both read the same items.
+    const [items, prints] = await Promise.all([getOpsStore().listItems({ statuses: [...ON_FLOOR], limit: 5000 }), getLabelPrintStore().list()])
+    return { ...labelsDue(items, prints), coverage: labelCoverage(items, prints) }
   })
   return (
     <div className="flex flex-col gap-5">
@@ -28,6 +29,7 @@ export default async function LabelsDuePage() {
         <h1 className="text-2xl font-bold text-ink">תוויות להדפסה</h1>
         <p className="text-sm text-muted">פריטים בחנות שאין להם תווית, או שהמחיר שלהם השתנה מאז שהתווית הודפסה. אחרי הדפסה לוחצים ״הדפסתי״ והם יורדים מהרשימה.</p>
       </div>
+      {res.ok ? <Coverage c={res.data.coverage} /> : null}
       {!res.ok ? (
         <p role="alert" dir="auto" className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-sm text-bad">{res.message}</p>
       ) : res.data.price.length + res.data.never.length === 0 ? (
@@ -36,7 +38,7 @@ export default async function LabelsDuePage() {
         <>
           <Group
             title="המחיר השתנה מאז ההדפסה"
-            note="התווית על הפריט מראה מחיר ישן. הברקוד עדיין נכון (הוא מכיל רק את הקוד), אבל הלקוח רואה מחיר אחר מהקופה."
+            note="התווית על הפריט מראה מחיר ישן. הקוד על התווית עדיין נכון (הוא מכיל רק את הקוד), אבל הלקוח רואה מחיר אחר מהקופה."
             rows={res.data.price}
             already={false}
           />
@@ -88,6 +90,34 @@ function Group({ title, note, rows, already }: { title: string; note: string; ro
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/**
+ * The whole stock, split by label: the four rows always add up to the shop home's "in stock" number (units), because
+ * both read `AVAILABLE` and `quantity` (`labelCoverage`). One label per code, so a code with several units is one label.
+ */
+function Coverage({ c }: { c: LabelCoverage }) {
+  const n = (g: CoverageGroup) => (g.units === g.items ? `${g.units}` : `${g.units} (${g.items} קודים)`)
+  const rows: [string, CoverageGroup][] = [
+    ['עם תווית במחיר הנוכחי', c.current],
+    ['עם תווית במחיר ישן', c.price],
+    ['בלי תווית', c.never],
+    ['בלי מחיר (אין מה להדפיס עדיין)', c.noPrice],
+  ]
+  return (
+    <section aria-labelledby="coverage" className="rounded-lg border border-line bg-surface p-4">
+      <h2 id="coverage" className="text-base font-bold text-ink">במלאי עכשיו: {n(c.total)} פריטים</h2>
+      <p className="text-xs text-muted">אותו מספר כמו ״פריטים במלאי עכשיו״ בעמוד הראשי. פריט עם כמה יחידות מקבל תווית אחת.</p>
+      <dl className="mt-2 divide-y divide-line text-sm">
+        {rows.map(([label, g]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 py-1.5">
+            <dt className="text-ink">{label}</dt>
+            <dd className="font-semibold tabular-nums text-ink">{n(g)}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }

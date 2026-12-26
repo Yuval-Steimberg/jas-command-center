@@ -17,6 +17,23 @@ import { DIMENSION_KEYS, DIMENSION_LABELS, cleanMeasure, parseDimensions } from 
  */
 export const LABEL_ROLL = { widthMm: 62, heightMm: 40 } as const
 
+/**
+ * Which codes a label carries (yuval, 2026-12-26: scanning with the phone camera for now, so QR only; the freed
+ * space goes to the price). Both hold only the item's code/link, never the price. If a USB/Bluetooth 1D scanner
+ * is bought, set `barcode: true` and the Code 128 strip comes back under the text. Labels already printed with
+ * both keep scanning either way: the scan code accepts the QR link and the code.
+ */
+export const LABEL_CODES = { qr: true, barcode: false } as const
+
+/**
+ * Price font size (pt) that fits `chars` characters into `widthMm`, capped at `maxPt`. Heebo/system digits are
+ * about 0.6 em wide, and 1 pt = 0.3528 mm.
+ */
+export function priceFontPt(chars: number, widthMm: number, maxPt: number): number {
+  const fit = widthMm / (Math.max(1, chars) * 0.6 * 0.3528)
+  return Math.max(10, Math.min(maxPt, Math.floor(fit)))
+}
+
 export interface SheetLayout {
   id: SheetLayoutId
   /** What the box of stickers says, so staff can match it. */

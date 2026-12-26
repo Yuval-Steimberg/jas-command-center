@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { Check, ListPlus, Printer, X } from 'lucide-react'
 import { SHEET_LAYOUTS, capacity, type SheetLayoutId } from '@/lib/inventory/label'
 import { recordLabelPrintsAction } from '@/app/shop/labels/actions'
-import { addToQueue, addManyToQueue, markPrinted, queueFree, queueHref, readQueue, removeFromQueue, useLabelQueue, writeQueue } from '@/lib/inventory/label-queue'
+import { addToQueue, addManyToQueue, markPrinted, queueFree, queueHref, queueSheets, readQueue, removeFromQueue, useLabelQueue, writeQueue } from '@/lib/inventory/label-queue'
 
 /** On an item: put it in (or take it out of) the A4 print queue. */
 export function QueueButton({ id, autoAdd = false }: { id: string; autoAdd?: boolean }) {
@@ -32,6 +32,13 @@ export function QueueButton({ id, autoAdd = false }: { id: string; autoAdd?: boo
   )
 }
 
+/** The bar's sentence: how many labels wait and how many sheets that is. Never "the sheet is full" with places left. */
+function queueText(n: number, free: number, sheets: number): string {
+  if (n < free) return `תור הדפסה: ${n} תוויות · נשארו ${free - n} מקומות פנויים בדף`
+  if (n === free) return `הדף מלא: ${n} תוויות ממלאות את הדף שבמדפסת. זה הזמן להדפיס.`
+  return `${n} תוויות מחכות: ${sheets} דפי מדבקות (הדף שבמדפסת ועוד ${sheets - 1}). זה הזמן להדפיס.`
+}
+
 /**
  * Under the shop header while labels wait: how many, how many positions are
  * left on the sheet in the printer, and a clear "the sheet is full, print
@@ -48,9 +55,7 @@ export function QueueBar() {
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm sm:px-5">
         <Printer aria-hidden className="h-4 w-4 shrink-0" />
         <span className="flex-1 font-medium">
-          {full
-            ? `הדף מלא: ${q.ids.length} תוויות מחכות ונשארו ${free} מקומות בדף. זה הזמן להדפיס.`
-            : `תור הדפסה: ${q.ids.length} תוויות · נשארו ${free - q.ids.length} מקומות פנויים בדף`}
+          {queueText(q.ids.length, free, queueSheets(q))}
         </span>
         <Link href={queueHref(q)} className={`inline-flex h-9 items-center rounded-full px-4 font-bold ${full ? 'bg-cream text-forest' : 'border border-forest'}`}>להדפסה</Link>
       </div>

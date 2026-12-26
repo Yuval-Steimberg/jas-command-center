@@ -35,6 +35,13 @@ export function itemIdInLink(text: string): string | null {
   return UUID_IN_LINK.exec(text)?.[1]?.toLowerCase() ?? null
 }
 
+const CODE_IN_LINK = /\/I\/([A-Z0-9-]{1,24})\/?$/i
+
+/** The item code in a label's short QR link (HTTPS://…/I/JAS-0218), if the text is one. */
+export function codeInLink(text: string): string | null {
+  return CODE_IN_LINK.exec(text.trim())?.[1]?.toUpperCase() ?? null
+}
+
 export interface ScanTarget {
   id: string
   sku: string
@@ -51,12 +58,12 @@ export function matchScan<T extends ScanTarget>(raw: string, items: readonly T[]
   if (!text) return null
   const id = itemIdInLink(text)
   if (id) return items.find((i) => i.id.toLowerCase() === id) ?? null
-  const wanted = new Set(skuCandidates(text))
+  const wanted = new Set(skuCandidates(codeInLink(text) ?? text))
   return items.find((i) => wanted.has(i.sku.toUpperCase()) || (!!i.previousSku && wanted.has(i.previousSku.toUpperCase()))) ?? null
 }
 
 /** True when the text looks like a scanned code (not a word typed to search by name). */
 export function looksLikeCode(raw: string): boolean {
   const text = fromHebrewLayout(raw.trim())
-  return !!itemIdInLink(text) || /^\s*(?:jas-?)?\d{1,6}\s*$/i.test(text)
+  return !!itemIdInLink(text) || !!codeInLink(text) || /^\s*(?:jas-?)?\d{1,6}\s*$/i.test(text)
 }

@@ -7,6 +7,9 @@ import { getOpsStore } from '@/lib/ops'
 import { loadOps } from '@/lib/ops/guard'
 import { LABEL_ROLL, capacity, clampStart, freeSlots, labelFormat, sheetLayout } from '@/lib/inventory/label'
 import type { Item } from '@/lib/ops/types'
+import { labelWarnings } from '@/lib/inventory/label-due'
+import { formatAgorot } from '@/lib/money'
+import { STATUS_LABEL_HE } from '@/lib/inventory/model'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,7 +43,7 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
       {chosen ? <RememberFormat format={chosen} /> : null}
       <div className="flex flex-col gap-3 print:hidden">
         <h1 className="text-2xl font-bold text-ink">{fromQueue ? 'הדפסת תור התוויות' : 'הדפסת תוויות'}</h1>
-        <p className="text-sm text-muted">בכל תווית: המחיר, הקוד, השם, המידות, ברקוד לסורק ו-QR לטלפון. הברקוד מכיל רק את הקוד, כך ששינוי מחיר לא הופך תווית מודפסת לשגויה: הסורק תמיד מביא את המחיר העדכני.</p>
+        <p className="text-sm text-muted">בכל תווית: המחיר, הקוד, השם, המידות ו-QR שנסרק במצלמת הטלפון. ה-QR מכיל רק את הקישור לפריט, כך ששינוי מחיר לא הופך תווית מודפסת לשגויה: הסריקה תמיד מביאה את המחיר העדכני.</p>
         {ids.length ? (
           <div className="flex gap-2" role="group" aria-label="איפה מדפיסים">
             <Link href={`${base}&format=sheet&layout=${layout.id}&start=${start}`} aria-current={format === 'sheet' ? 'true' : undefined} className={seg(format === 'sheet')}>דף מדבקות A4</Link>
@@ -56,12 +59,41 @@ export default async function ShopLabelsPage({ searchParams }: { searchParams: {
           </p>
         ) : null}
         {format === 'roll' && ids.length ? <p className="text-xs text-muted">בחלון ההדפסה: בוחרים את מדפסת המדבקות, גודל נייר {LABEL_ROLL.widthMm}×{LABEL_ROLL.heightMm} מ״מ, שוליים: ללא, קנה מידה 100%.</p> : null}
+        <LabelWarnings items={items} />
         {items.length ? <PrintButton label={items.length === 1 ? 'הדפסת התווית' : `הדפסת ${items.length} תוויות`} auto={searchParams.print === '1' && format === 'roll'} /> : null}
         {items.length ? <PrintedControls ids={items.map((i) => i.id)} fromQueue={fromQueue} back={back} onSheet={format === 'sheet'} /> : null}
       </div>
       {!res ? <p className="rounded-lg border border-dashed border-line px-4 py-6 text-center text-sm text-muted">פותחים פריט ולוחצים ״הדפסת תווית״ או ״הוספה לתור הדפסה״, או פותחים את <Link href="/shop/labels/due" className="font-medium text-forest underline underline-offset-2">רשימת התוויות להדפסה</Link>.</p>
         : !res.ok ? <p role="alert" dir="auto" className="rounded-lg border border-bad/30 bg-bad/5 p-3 text-sm text-bad">{res.message}</p>
         : <LabelSheet items={items} lang="he" format={format} layout={layout} start={start} />}
+    </div>
+  )
+}
+
+/** Before printing: ₪1-style prices (placeholders or tests) and items that are no longer in stock. Only flagged; nothing is changed. */
+function LabelWarnings({ items }: { items: Item[] }) {
+  const w = labelWarnings(items)
+  if (!w.placeholder.length && !w.notInStock.length) return null
+  const row = (i: Item, note: string) => (
+    <li key={i.id}>
+      <Link href={`/shop/items/${i.id}`} className="underline underline-offset-2"><span dir="ltr">{i.sku}</span> · <span dir="auto">{i.title}</span></Link> · {note}
+    </li>
+  )
+  return (
+    <div role="status" className="flex flex-col gap-2 rounded-lg border border-warn/40 bg-warn/5 p-3 text-sm text-ink">
+      {w.placeholder.length ? (
+        <div>
+          <p className="font-bold">לבדוק לפני הדפסה: {w.placeholder.length} פריטים במחיר ₪1 או פחות</p>
+          <p className="text-muted">זה נראה כמו מחיר זמני או פריט ניסיון. כדאי לתקן את המחיר בכרטיס הפריט או להוציא אותו מהתור לפני ההדפסה.</p>
+          <ul className="mt-1 list-disc ps-5">{w.placeholder.map((i) => row(i, formatAgorot(i.priceMinor!)))}</ul>
+        </div>
+      ) : null}
+      {w.notInStock.length ? (
+        <div>
+          <p className="font-bold">{w.notInStock.length} פריטים כבר לא במלאי</p>
+          <ul className="mt-1 list-disc ps-5">{w.notInStock.map((i) => row(i, STATUS_LABEL_HE[i.status]))}</ul>
+        </div>
+      ) : null}
     </div>
   )
 }
