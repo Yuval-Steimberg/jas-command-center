@@ -67,6 +67,12 @@ export type WebsiteBlocker = 'status' | 'photo' | 'price' | 'price_not_approved'
 
 const WORKSHOP = /בית מלאכה|סדנה|workshop/i
 
+/** Is this item still at the workshop (its place is named so)? Shared by the website gate and the "not selling" list. */
+export function inWorkshop(item: Pick<Item, 'locationId'>, locations: readonly { id: string; name: string }[]): boolean {
+  const loc = item.locationId ? locations.find((l) => l.id === item.locationId) : undefined
+  return !!loc && WORKSHOP.test(loc.name)
+}
+
 /**
  * The gate for the automatic path. A person pressing "put on the website" is
  * their own decision; this is what lets an item go up with nobody pressing
@@ -83,8 +89,7 @@ export function websiteBlockers(
   if (!item.priceMinor || item.priceMinor <= 0) out.push('price')
   else if (item.priceApproved === false) out.push('price_not_approved')
   if (item.quantity < 1) out.push('stock')
-  const loc = item.locationId ? locations.find((l) => l.id === item.locationId) : undefined
-  if (loc && WORKSHOP.test(loc.name)) out.push('workshop')
+  if (inWorkshop(item, locations)) out.push('workshop')
   return out
 }
 

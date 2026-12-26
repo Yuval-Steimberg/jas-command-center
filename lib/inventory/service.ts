@@ -8,7 +8,8 @@ import {
 } from '@/lib/integrations/website/manage'
 import { shekelsToAgorot } from '@/lib/money'
 import { websiteQty } from '@/lib/sync/products'
-import { FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
+import { AVAILABLE, FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
+import { isPriceDrop } from './slow-movers'
 import { catalogColumns, needsCatalogPhoto, websiteBlockers, websitePhotos, BLOCKER_LABEL, type WebsiteBlocker } from './catalog'
 import { photoroomCatalog, photoroomConfigured } from './photoroom'
 import { ruleEnabled } from '@/lib/tasks/automations'
@@ -247,10 +248,79 @@ export async function editItem(id: string, version: number, patch: ItemPatch, ac
     if (!Object.keys(changed).length) return { ok: true, item: cur, message: 'Nothing changed.' }
     const op = opts.op ?? 'edit'
     const item = await getOpsStore().applyItem(id, { version, from: OPS[op] }, changed, { type: 'edit', actorEmail: actor.email, detail: { fields: Object.keys(changed), changes, ...(op === 'refurb' ? { refurb: true } : {}) } })
-    const priceNote = cur.websiteProductId != null && changed.priceMinor !== undefined ? ' The website keeps its own price for a listed item: change it on the website product too.' : ''
-    return { ok: true, item, message: `Saved.${priceNote}` }
+    // One price everywhere (standing rule): a new asking price goes to the linked website product too.
+    if (cur.websiteProductId != null && changed.priceMinor != null && changed.priceMinor > 0) {
+      const w = await setWebsitePrice(cur.websiteProductId, changed.priceMinor)
+      if (!w.ok) return { ok: true, item, message: 'Saved.', warning: `The website still shows the old price: ${w.message} Change it on the website product.` }
+      return { ok: true, item, message: w.changed ? 'Saved. The website shows the new price too.' : 'Saved.' }
+    }
+    return { ok: true, item, message: 'Saved.' }
   } catch (e) {
     return fail(e)
+  }
+}
+
+/**
+ * Set a website product's price (₪) to an asking price in agorot, conditional
+ * on the product's updated_at. `previous` is what it showed, so a caller can
+ * put it back. A product that no longer exists is not an error: nothing shows
+ * the old price.
+ */
+async function setWebsitePrice(productId: number, priceMinor: number): Promise<{ ok: true; changed: false } | { ok: true; changed: true; previous: number | null; updatedAt: string } | { ok: false; message: string }> {
+  try {
+    const p = await getWebsiteProduct(productId)
+    if (p.state !== 'ok') return { ok: false, message: p.state === 'error' ? p.error : 'The website is not connected.' }
+    if (!p.data) return { ok: true, changed: false }
+    if (p.data.price != null && shekelsToAgorot(p.data.price) === priceMinor) return { ok: true, changed: false }
+    const saved = await updateWebsiteProduct(productId, { price: priceMinor / 100 }, p.data.updated_at)
+    if (!saved.ok) return { ok: false, message: saved.conflict ? 'the website product changed in the meantime.' : saved.message }
+    return { ok: true, changed: true, previous: p.data.price, updatedAt: saved.value.updated_at }
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/**
+ * "Not selling" list: lower an item's asking price in one tap. The website
+ * owns a listed item's price, so it changes first (conditional on its
+ * updated_at); then the item, conditional on its version AND on the price the
+ * list showed, so two people pressing at once drop it once. If the item is
+ * refused after the website changed, the website price is put back. The new
+ * price counts as approved (a person chose it), and the label becomes "due"
+ * by itself (its printed price no longer matches).
+ */
+export async function dropPrice(id: string, version: number, fromMinor: number, toMinor: number, actor: Actor): Promise<OpResult> {
+  const store = getOpsStore()
+  const cur = await store.getItem(id)
+  if (!cur) return { ok: false, message: 'הפריט לא נמצא.' }
+  if (!AVAILABLE.includes(cur.status)) return { ok: false, message: 'הפריט כבר לא במלאי.' }
+  if (cur.version !== version || cur.priceMinor !== fromMinor) return { ok: false, message: 'המחיר או הפריט השתנו מאז שהרשימה נטענה. רעננו את הדף.' }
+  if (!isPriceDrop(fromMinor, toMinor)) return { ok: false, message: 'המחיר החדש צריך להיות נמוך מהנוכחי.' }
+
+  let web: { productId: number; previous: number | null; updatedAt: string } | null = null
+  let note = ''
+  if (cur.websiteProductId != null) {
+    const w = await setWebsitePrice(cur.websiteProductId, toMinor)
+    if (!w.ok) return { ok: false, message: `המחיר לא שונה: האתר לא קיבל אותו (${w.message})` }
+    if (w.changed) {
+      web = { productId: cur.websiteProductId, previous: w.previous, updatedAt: w.updatedAt }
+      note = ' גם באתר.'
+    }
+  }
+  try {
+    const item = await store.applyItem(
+      id,
+      { version, from: OPS.edit },
+      { priceMinor: toMinor, priceApproved: true },
+      { type: 'edit', actorEmail: actor.email, detail: { fields: ['priceMinor'], changes: { priceMinor: { from: fromMinor, to: toMinor } }, priceDrop: true, website: web ? web.productId : null } },
+    )
+    return { ok: true, item, message: `המחיר ירד.${note}` }
+  } catch (e) {
+    const r = fail(e)
+    if (!web) return r
+    const back = web.previous == null ? { ok: false as const } : await updateWebsiteProduct(web.productId, { price: web.previous }, web.updatedAt).catch(() => ({ ok: false as const }))
+    const tail = back.ok ? ' המחיר באתר הוחזר.' : ` שימו לב: באתר המחיר כבר ירד (מוצר #${web.productId}). החזירו אותו באתר.`
+    return { ok: false, message: `${r.ok ? '' : r.message}${tail}` }
   }
 }
 
