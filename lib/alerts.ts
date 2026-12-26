@@ -105,6 +105,8 @@ export function deriveAlerts(i: AlertInputs): Alert[] {
       out.push({ id: 'ops:po-late', severity: 'warning', product: 'inventory', title: `${o.data.purchasing.late} purchase order(s) past their expected date`, detail: 'Ordered from a supplier and not fully received. Chase the supplier or close the order.', href: '/suppliers' })
     if (on('aging_stock') && o.data.items.agingUnlisted)
       out.push({ id: 'ops:aging-stock', severity: 'info', product: 'inventory', title: `${o.data.items.agingUnlisted} item(s) in storage 60+ days, not listed`, detail: 'List them, donate them, or recycle them.', href: '/inventory?status=in_storage' })
+    if (o.data.items.catalogAccountFailures)
+      out.push({ id: 'ops:photoroom-account', severity: 'warning', product: 'inventory', title: `Photoroom is refusing: ${o.data.items.catalogAccountFailures} website item(s) show the original photo`, detail: 'The Photoroom account is out of credit or its key was refused. Add credit at app.photoroom.com/api-dashboard; the catalog photos are then made by the hourly run, 6 an hour.', href: '/sales' })
     if (o.data.items.reservedExpiringSoon)
       out.push({ id: 'ops:reservations-expiring', severity: 'info', product: 'inventory', title: `${o.data.items.reservedExpiringSoon} reservation(s) end within 24 hours`, detail: 'They go back on sale automatically unless sold or extended.', href: '/inventory?status=reserved' })
   }

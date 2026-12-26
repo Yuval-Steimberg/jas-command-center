@@ -404,6 +404,10 @@ Catalog photos + automatic website publishing (`lib/inventory/catalog.ts` pure, 
   "make again" on the item card (`WebsitePhotoPanel`).
 - One Photoroom call per main photo: a failure is stored against that photo and not retried hourly (only "make again"). The sweep
   spends at most 6 calls per run. A failure never blocks the listing (original photo + warning).
+  EXCEPT an account failure (402 no credit / 401-403 key, `isAccountFailure`): retried every run until it works, but after the
+  first one a run makes no more calls (items still go up with the original), and the same error is not rewritten. Alert
+  `ops:photoroom-account` counts live items on the original because of it. (Dec 2026: the plan ran out on 6 Nov; 216 listed
+  items stayed on the original for seven weeks and nothing said so.)
 - Publishing is NOT in the alert sweep: `/api/cron/publish` (2nd step of `.github/workflows/sweep.yml`, URL derived from
   `SWEEP_URL`) runs `autoPublish(deadline)` with 45 s. Inside the sweep, Photoroom pushed it past Vercel's 60 s and every hourly
   alert run 504'd (7–9 Nov 2026). Items are not started under 20 s before the deadline; a Photoroom call cut short by it is

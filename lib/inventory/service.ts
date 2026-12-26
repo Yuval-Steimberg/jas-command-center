@@ -589,15 +589,15 @@ export async function setShownOnWebsite(id: string, show: boolean, actor: Actor)
 }
 
 /** Copy Drive photos, make the catalog photo, list and publish. A catalog-photo failure never stops the listing. */
-async function putOnWebsite(item: Item, actor: Actor, deadline?: number): Promise<OpResult & { catalog?: boolean; catalogWarning?: string }> {
+async function putOnWebsite(item: Item, actor: Actor, deadline?: number, opts: { skipCatalog?: boolean } = {}): Promise<OpResult & { catalog?: boolean; catalogWarning?: string; account?: boolean }> {
   const meta = await getWebsiteProductMeta()
   if (meta.state !== 'ok') return { ok: false, message: `The website could not be read (${meta.state === 'error' ? meta.error : 'not connected'}).` }
   const copied = await copyDrivePhotos(item, actor)
   if (!copied.ok) return { ok: false, message: copied.message }
-  const cat = await ensureCatalogPhoto(copied.item, actor, { deadline })
+  const cat = opts.skipCatalog ? { item: copied.item, made: false } as Awaited<ReturnType<typeof ensureCatalogPhoto>> : await ensureCatalogPhoto(copied.item, actor, { deadline })
   const r = await listOnWebsite(item.id, cat.item.version, { categoryId: websiteCategoryFor(cat.item.category, meta.data.categories), publish: true }, actor)
   if (!r.ok) return r
-  return { ...r, catalog: cat.made, ...(cat.warning ? { warning: [r.warning, cat.warning].filter(Boolean).join(' ') } : {}), ...(cat.warning ? { catalogWarning: cat.warning } : {}) }
+  return { ...r, catalog: cat.made, account: cat.account === true, ...(cat.warning ? { warning: [r.warning, cat.warning].filter(Boolean).join(' ') } : {}), ...(cat.warning ? { catalogWarning: cat.warning } : {}) }
 }
 
 /** Record whether the item should be on the website. A no-op before migration 0016 or when already so. */
@@ -627,7 +627,7 @@ async function fetchImage(url: string): Promise<{ bytes: ArrayBuffer; type: stri
  * does not pay for the same failing photo again; "remake" (`force`) does.
  * Without Photoroom or migration 0016 the item comes back unchanged.
  */
-export async function ensureCatalogPhoto(item: Item, actor: Actor, opts: { force?: boolean; deadline?: number } = {}): Promise<{ item: Item; made: boolean; warning?: string; deferred?: true }> {
+export async function ensureCatalogPhoto(item: Item, actor: Actor, opts: { force?: boolean; deadline?: number } = {}): Promise<{ item: Item; made: boolean; warning?: string; deferred?: true; account?: true }> {
   if (!photoroomConfigured() || !catalogColumns(item)) return { item, made: false }
   const due = opts.force ? !!item.photoUrl?.startsWith('https://') : needsCatalogPhoto(item)
   if (!due || !item.photoUrl) return { item, made: false }
@@ -642,6 +642,12 @@ export async function ensureCatalogPhoto(item: Item, actor: Actor, opts: { force
   const out = await photoroomCatalog(img.bytes, img.type, { deadline: opts.deadline })
   // Out of time (an hourly run's deadline) is not the photo's fault: nothing is recorded, the next run tries again.
   if (!out.ok && out.deferred) return { item, made: false, deferred: true }
+  if (!out.ok && out.account) {
+    // The account's failure, not the photo's: recorded once (the card says why), retried once the account works.
+    const warning = `No catalog photo: ${out.message}. The original photo is used.`
+    if (item.catalogPhotoFrom === source && item.catalogPhotoError === out.message.slice(0, 300) && !item.catalogPhotoUrl) return { item, made: false, warning, account: true }
+    return { ...(await failed(out.message)), account: true }
+  }
   if (!out.ok) return failed(out.message)
   let url: string
   try {
@@ -701,7 +707,7 @@ export async function remakeCatalogPhoto(id: string, actor: Actor): Promise<OpRe
 
 // ── Automatic publishing ──────────────────────────────────────────────────
 export type AutoPublish =
-  | { state: 'listed' | 'waiting' | 'skipped'; message: string; blockers?: WebsiteBlocker[]; warning?: string; catalog?: boolean; catalogWarning?: string }
+  | { state: 'listed' | 'waiting' | 'skipped'; message: string; blockers?: WebsiteBlocker[]; warning?: string; catalog?: boolean; catalogWarning?: string; account?: boolean }
   | { state: 'failed'; message: string }
 
 /**
@@ -709,7 +715,7 @@ export type AutoPublish =
  * (`websiteBlockers`). Called after every save that can make it ready (create,
  * edit, approve price, move out of the workshop) and by the hourly step.
  */
-export async function publishIfReady(id: string, actor: Actor, opts: { deadline?: number } = {}): Promise<AutoPublish> {
+export async function publishIfReady(id: string, actor: Actor, opts: { deadline?: number; skipCatalog?: boolean } = {}): Promise<AutoPublish> {
   const store = getOpsStore()
   const item = await store.getItem(id)
   if (!item || item.websiteWanted !== true) return { state: 'skipped', message: 'Not marked for the website.' }
@@ -717,8 +723,8 @@ export async function publishIfReady(id: string, actor: Actor, opts: { deadline?
   if (!(await ruleEnabled('website_auto_publish'))) return { state: 'skipped', message: 'Automatic publishing is switched off on /tasks.' }
   const blockers = websiteBlockers(item, await store.listLocations())
   if (blockers.length) return { state: 'waiting', blockers, message: `Waiting for the website: ${blockers.map((b) => BLOCKER_LABEL[b]).join(', ')}.` }
-  const r = await putOnWebsite(item, actor, opts.deadline)
-  return r.ok ? { state: 'listed', message: r.message, warning: r.warning, catalog: r.catalog, catalogWarning: r.catalogWarning } : { state: 'failed', message: r.message }
+  const r = await putOnWebsite(item, actor, opts.deadline, { skipCatalog: opts.skipCatalog })
+  return r.ok ? { state: 'listed', message: r.message, warning: r.warning, catalog: r.catalog, catalogWarning: r.catalogWarning, account: r.account } : { state: 'failed', message: r.message }
 }
 
 /** Would `publishIfReady` put it up now? Read-only, so a caller audits only what really happens. */
@@ -757,24 +763,34 @@ export async function runWebsiteAutoPublish(actor: Actor, opts: { deadline?: num
   const { deadline } = opts
   const outOfTime = () => deadline != null && deadline - Date.now() < AUTO_PUBLISH_ITEM_MS
   let budget = SWEEP_PHOTO_BUDGET
+  // After the account refuses once (no credit, key), no more Photoroom calls this run: items still go up with the original.
+  let accountDown = false
+  const accountProblem = (why: string | undefined) => {
+    if (accountDown) return
+    accountDown = true
+    out.problems.push(`Photoroom: ${why ?? 'the account refused the call'} Items go on the website with the original photo until it is fixed; they get their catalog photo afterwards.`)
+  }
   for (const item of items) {
     if (item.status === 'in_storage') {
       if (websiteBlockers(item, locations).length) { out.waiting++; continue }
       if (budget <= 0) continue
       if (outOfTime()) { out.deferred++; continue }
-      budget -= needsCatalogPhoto(item) && photoroomConfigured() ? 1 : 0
-      const r = await publishIfReady(item.id, actor, { deadline }).catch((e: unknown) => ({ state: 'failed' as const, message: e instanceof Error ? e.message : String(e) }))
+      const wantsPhoto = needsCatalogPhoto(item) && photoroomConfigured() && !accountDown
+      budget -= wantsPhoto ? 1 : 0
+      const r = await publishIfReady(item.id, actor, { deadline, skipCatalog: accountDown }).catch((e: unknown) => ({ state: 'failed' as const, message: e instanceof Error ? e.message : String(e) }))
       if (r.state === 'listed') {
         out.listed++
         if (r.catalog) out.photos++
+        else if (r.account) accountProblem(r.catalogWarning)
         // A catalog photo that failed while publishing must show in the sync result, not only on the item card.
         else if (r.catalogWarning) out.problems.push(`${item.sku}: ${r.catalogWarning}`)
       } else if (r.state === 'failed') out.problems.push(`${item.sku}: ${r.message}`)
-    } else if (budget > 0 && photoroomConfigured() && needsCatalogPhoto(item)) {
+    } else if (budget > 0 && !accountDown && photoroomConfigured() && needsCatalogPhoto(item)) {
       if (outOfTime()) { out.deferred++; continue }
       budget--
       const made = await ensureCatalogPhoto(item, actor, { deadline })
       if (made.deferred) { out.deferred++; continue }
+      if (made.account) { accountProblem(made.warning); continue }
       if (!made.made) { if (made.warning) out.problems.push(`${item.sku}: ${made.warning}`); continue }
       out.photos++
       const s = await syncWebsitePhotos(made.item)

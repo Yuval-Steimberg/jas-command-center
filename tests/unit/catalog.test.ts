@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { catalogEditFields, catalogState, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
+import { catalogEditFields, catalogState, isAccountFailure, needsCatalogPhoto, websiteBlockers, websitePhotos } from '@/lib/inventory/catalog'
 
 const base = { photoUrl: 'https://p/orig.jpg', extraPhotos: ['https://p/side.jpg'], catalogPhotoUrl: null as string | null, catalogPhotoFrom: null as string | null, catalogPhotoOff: false, catalogPhotoError: null as string | null }
 
@@ -30,6 +30,15 @@ describe('catalog photo: made once per photo', () => {
     const it = { ...base, catalogPhotoFrom: 'https://p/orig.jpg', catalogPhotoError: 'Photoroom answered 500' }
     expect(needsCatalogPhoto(it)).toBe(false)
     expect(catalogState(it)).toBe('failed')
+  })
+  it('an ACCOUNT failure (no credit, key refused) is tried again, as stored in production', () => {
+    const credit = 'the Photoroom account is out of credit or has no plan: You have exhausted the number of images in your plan.'
+    expect(needsCatalogPhoto({ ...base, catalogPhotoFrom: 'https://p/orig.jpg', catalogPhotoError: credit })).toBe(true)
+    expect(needsCatalogPhoto({ ...base, catalogPhotoFrom: 'https://p/orig.jpg', catalogPhotoError: 'Photoroom refused the API key: invalid' })).toBe(true)
+    expect(isAccountFailure(credit)).toBe(true)
+    expect(isAccountFailure('Photoroom answered 503: Firebase sign-in is temporarily unavailable.')).toBe(false)
+    // "use the original" still wins
+    expect(needsCatalogPhoto({ ...base, catalogPhotoFrom: 'https://p/orig.jpg', catalogPhotoError: credit, catalogPhotoOff: true })).toBe(false)
   })
   it('before migration 0016 (columns undefined) nothing is made', () => {
     const it = { photoUrl: 'https://p/orig.jpg' } as never
