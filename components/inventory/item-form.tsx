@@ -9,7 +9,8 @@ import { Outcome } from '@/app/(app)/inventory/forms'
 import { createItemAction, editItemAction } from '@/app/(app)/inventory/actions'
 import { describeItemPhotoAction, similarItemsAction, uploadItemPhotoAction, type SimilarItem } from '@/app/(app)/inventory/photo-actions'
 import type { ActionState } from '@/lib/ops/act'
-import { HASH_H, HASH_W, differenceHash, toGrey } from '@/lib/inventory/photo-hash'
+import { asForm, prepare } from './photo-prep'
+import { AnglePhotos } from './angle-photos'
 import { COPY, type Lang } from '@/components/sales/copy'
 import type { ItemFormValues } from './item-values'
 import type { PhotoFields } from '@/lib/inventory/ai-fields'
@@ -19,36 +20,6 @@ import { RENEWAL_LABEL, RENEWAL_LABEL_HE } from '@/lib/inventory/renewal'
 import { DEFAULT_PLACE, PLACES, PLACE_LABEL, PLACE_LABEL_HE, type Place } from '@/lib/inventory/places'
 import { ITEM_CATEGORIES } from '@/lib/inventory/categories'
 import { STATUS_LABEL, STATUS_LABEL_HE } from '@/lib/inventory/model'
-
-const MAX_EDGE = 1600
-
-/** Downscale on the device and encode WebP (JPEG where WebP is unsupported); also return the photo's difference hash. */
-async function prepare(file: File): Promise<{ blob: Blob; hash: string }> {
-  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bitmap.width * scale)
-  canvas.height = Math.round(bitmap.height * scale)
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  const tiny = document.createElement('canvas')
-  tiny.width = HASH_W
-  tiny.height = HASH_H
-  const tctx = tiny.getContext('2d', { willReadFrequently: true })!
-  tctx.drawImage(bitmap, 0, 0, HASH_W, HASH_H)
-  const hash = differenceHash(toGrey(tctx.getImageData(0, 0, HASH_W, HASH_H).data))
-  bitmap.close()
-  const encode = (type: string) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, 0.82))
-  const webp = await encode('image/webp')
-  if (webp?.type === 'image/webp') return { blob: webp, hash }
-  const jpeg = await encode('image/jpeg')
-  if (!jpeg) throw new Error('This browser could not prepare the photo.')
-  return { blob: jpeg, hash }
-}
-const asForm = (blob: Blob) => {
-  const f = new FormData()
-  f.set('file', blob, `photo.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`)
-  return f
-}
 
 /**
  * Add or edit an item from its photo: take or pick a photo (resized on the
@@ -89,7 +60,6 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
   const blobRef = useRef<Blob | null>(null)
   const camRef = useRef<HTMLInputElement>(null)
   const galRef = useRef<HTMLInputElement>(null)
-  const extraRef = useRef<HTMLInputElement>(null)
   const [place, setPlace] = useState<Place>(DEFAULT_PLACE)
   const [placeOther, setPlaceOther] = useState('')
   const [onWebsite, setOnWebsite] = useState(false)
@@ -232,25 +202,6 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
     }
   }
 
-  async function onExtra(files: FileList | null) {
-    if (!files?.length) return
-    setBusy('extra')
-    setError('')
-    try {
-      for (const file of Array.from(files).slice(0, 12 - v.extraPhotos.length)) {
-        const { blob } = await prepare(file)
-        const up = await uploadItemPhotoAction(asForm(blob))
-        if (!up.ok || !up.url) throw new Error(up.message ?? 'Upload failed')
-        setV((x) => ({ ...x, extraPhotos: [...x.extraPhotos, up.url!].slice(0, 12) }))
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy('')
-      if (extraRef.current) extraRef.current.value = ''
-    }
-  }
-
   const working = !!busy || aiBusy
   const chip = (on: boolean) => `inline-flex min-h-11 items-center justify-center rounded-md border px-3 text-center text-sm leading-tight transition-colors duration-150 ${on ? 'border-forest bg-forest font-semibold text-cream' : 'border-line hover:bg-sunken'}`
   const renewalLabels = lang === 'he' ? RENEWAL_LABEL_HE : RENEWAL_LABEL
@@ -262,7 +213,8 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
   )
 
   return (
-    <form action={run} className="flex flex-col gap-4">
+    // A photo still uploading would be left out of the save: wait for it.
+    <form action={run} onSubmit={(e) => { if (busy) { e.preventDefault(); setError(lang === 'he' ? 'רגע, התמונה עוד עולה.' : 'One moment, a photo is still uploading.') } }} className="flex flex-col gap-4">
       {Object.entries(hidden).map(([k, val]) => <input key={k} type="hidden" name={k} value={val} />)}
       <input type="hidden" name="base" value={base} />
       <input type="hidden" name="photoUrl" value={v.photoUrl} />
@@ -294,24 +246,11 @@ export function ItemForm({ lang, base, mode, initial, hidden = {}, locations, ca
           <summary className="cursor-pointer text-muted">{t.photoLink}</summary>
           <input value={v.photoUrl} onChange={(e) => set({ photoUrl: e.target.value.trim(), photoHash: '' })} dir="ltr" maxLength={2000} placeholder="https://" aria-label={t.photoLink} className={`${input} mt-2`} />
         </details>
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-muted">{t.morePhotos}</p>
-          <div className="flex flex-wrap gap-2">
-            {v.extraPhotos.map((u) => (
-              <span key={u} className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={u} alt="" className="h-20 w-20 rounded-md border border-line object-cover" />
-                <button type="button" data-compact aria-label={t.remove} onClick={() => set({ extraPhotos: v.extraPhotos.filter((x) => x !== u) })} className="absolute -end-2 -top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface"><X aria-hidden className="h-4 w-4" /></button>
-              </span>
-            ))}
-            {v.extraPhotos.length < 12 ? (
-              <>
-                <input ref={extraRef} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void onExtra(e.target.files)} />
-                <button type="button" disabled={working} onClick={() => extraRef.current?.click()} className="grid h-20 w-20 place-items-center rounded-md border border-dashed border-line text-muted hover:bg-sunken" aria-label={t.morePhotos}>{busy === 'extra' ? '…' : <ImagePlus aria-hidden className="h-5 w-5" />}</button>
-              </>
-            ) : null}
-          </div>
-        </div>
+        <AnglePhotos
+          lang={lang} photos={v.extraPhotos} disabled={busy === 'upload'}
+          onChange={(next) => set({ extraPhotos: next })}
+          onBusy={(b) => setBusy(b ? 'extra' : '')}
+        />
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted">{t.beforePhoto}</p>
           <input type="hidden" name="beforePhotoUrl" value={v.beforePhotoUrl} />
