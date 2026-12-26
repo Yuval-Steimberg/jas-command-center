@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeServer, resetSourceCache } from './fake-server'
 import { getOpsStore } from '@/lib/ops'
+import { retakeReason } from '@/lib/inventory/catalog'
 import { emptyData } from '@/lib/ops/memory'
 
 /**
@@ -24,6 +25,9 @@ vi.mock('@/lib/inventory/photos', async (orig) => ({
   ...(await orig<typeof import('@/lib/inventory/photos')>()),
   uploadInventoryPhoto: async () => `https://store.example/catalog-${pr.calls}.jpg`,
 }))
+
+const ck = vi.hoisted(() => ({ calls: 0, result: { ok: true, damaged: null, retake: null } as unknown }))
+vi.mock('@/lib/inventory/photo-check', () => ({ checkCatalogPhoto: async () => (ck.calls++, ck.result) }))
 
 const { publishIfReady, runWebsiteAutoPublish, setCatalogPhotoOff, setShownOnWebsite, editItem, dropPrice } = await import('@/lib/inventory/service')
 
@@ -68,6 +72,8 @@ beforeEach(() => {
   g.__ccOpsData = emptyData()
   for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'WEBSITE_COMMAND_CENTER_KEY']) delete process.env[k]
   delete process.env.PHOTOROOM_BACKLOG
+  ck.calls = 0
+  ck.result = { ok: true, damaged: null, retake: null }
   pr.calls = 0
   pr.fail = false
   pr.noCredit = false
@@ -111,6 +117,36 @@ describe('marked for the website → goes up by itself, with a catalog photo', (
     const p = [...w.products.values()][0]!
     expect(p).toMatchObject({ published: true, image_url: 'https://store.example/catalog-1.jpg', images: ['https://img.example/orig.jpg', 'https://img.example/side.jpg'] })
     expect(await getOpsStore().getItem(i.id)).toMatchObject({ status: 'listed', photoUrl: 'https://img.example/orig.jpg', catalogPhotoFrom: 'https://img.example/orig.jpg' })
+  })
+
+  it('an edit that damaged the item is thrown away: the website keeps the original, once, and the item is marked for a new photo', async () => {
+    const w = await connect()
+    ck.result = { ok: true, damaged: 'חלק מהברז נמחק', retake: null }
+    const i = await newItem()
+    const r = await runWebsiteAutoPublish(actor)
+    expect(r).toMatchObject({ listed: 1, photos: 0 })
+    expect([...w.products.values()][0]!.image_url).toBe('https://img.example/orig.jpg')
+    const cur = (await getOpsStore().getItem(i.id))!
+    expect(cur.catalogPhotoUrl).toBeNull()
+    expect(retakeReason(cur)).toMatch(/חלק מהברז נמחק/)
+    // Not paid for again for the same photo; a new main photo clears the mark.
+    await runWebsiteAutoPublish(actor)
+    expect(pr.calls).toBe(1)
+    expect(retakeReason({ ...cur, photoUrl: 'https://img.example/new.jpg' })).toBeNull()
+  })
+
+  it('a faithful edit of a poor photo is used and marked; a check that could not run is used and reported', async () => {
+    const w = await connect()
+    ck.result = { ok: true, damaged: null, retake: 'השולחן חתוך' }
+    const i = await newItem()
+    await runWebsiteAutoPublish(actor)
+    expect([...w.products.values()][0]!.image_url).toBe('https://store.example/catalog-1.jpg')
+    expect(retakeReason((await getOpsStore().getItem(i.id))!)).toMatch(/השולחן חתוך/)
+    ck.result = { ok: false, message: 'timeout' }
+    await newItem({ photoUrl: 'https://img.example/b.jpg' })
+    const r = await runWebsiteAutoPublish(actor)
+    expect(r.photos).toBe(1)
+    expect(r.problems.join(' ')).toMatch(/not compared with the original \(timeout\)/)
   })
 
   it('an item nobody marked is never published by the automatic step', async () => {

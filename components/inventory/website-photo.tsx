@@ -1,5 +1,5 @@
 import type { Item } from '@/lib/ops/types'
-import { BLOCKER_LABEL, BLOCKER_LABEL_HE, catalogState, websiteBlockers } from '@/lib/inventory/catalog'
+import { BLOCKER_LABEL, BLOCKER_LABEL_HE, catalogState, retakeReason, websiteBlockers } from '@/lib/inventory/catalog'
 import { ActionForm } from '@/app/(app)/inventory/forms'
 import { catalogPhotoOffAction, remakeCatalogPhotoAction, websiteShownAction } from '@/app/(app)/inventory/actions'
 
@@ -97,6 +97,7 @@ export function WebsitePhotoPanel({ item, lang, locations, canWrite, photoroom, 
       <p className="text-muted">
         {state === 'ready' ? t.ready : state === 'original' ? t.original_on : state === 'failed' ? `${t.failed} ${item.catalogPhotoError ?? ''}` : state === 'pending' && photoroom ? t.pending : null}
       </p>
+      {state === 'ready' && retakeReason(item) ? <p dir="auto" className="rounded-md border border-warn/50 bg-warn/5 p-2 text-warn">{retakeReason(item)}</p> : null}
       {state === 'ready' ? <p className="text-xs text-muted">{t.check}</p> : null}
       {canWrite ? (
         <div className="flex flex-wrap gap-2">
