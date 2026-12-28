@@ -240,6 +240,12 @@ Shop sales + shop mode (`docs/CRM_INVENTORY.md`, migration `0006_shop_sales.sql`
   delta of the overpayment, so an unpaid sale owes nothing and a kept-money return is never swept into a later one) recorded as a negative
   payment → `publishInBackground` for an item marked for the website. Money itself goes back by hand (till / terminal / Grow), never by us.
   An item sold outside the till (website order, pre-0006) comes back through `returnItem`, no refund recorded.
+- Basket + items without a code (yuval 2026-12-28): checkout keeps its basket in this device's localStorage in shop mode
+  (`lib/sales/saved-basket.ts`, 30 min), so a label scanned with the phone camera (a new /shop/sell?item= page) ADDS to it;
+  the sale page clears it only when its request id is that basket's. "פריט בלי מק״ט" = a typed line (title optional,
+  category, units, price > 0; `lib/sales/free-lines.ts`) that `createShopSale` turns into an item (internal code, never
+  printed, note FREE_NOTE) right before the sale, so returns and figures follow the usual path; a refused or replayed sale
+  disposes those items. A typed pickup line is handed over at once.
 - Listed items: website stock first (`shiftWebsiteStock`, compare-and-set), undone if the sale is refused. A shop sale needs only
   `inventory:financial`.
 - `/shop` is Hebrew, RTL, for the counter; it shares components with the console (`components/sales/`, `components/inventory/item-form.tsx`).

@@ -10,6 +10,7 @@ import { websiteRefusalHe } from './website-refusal'
 import { getSalesStore, type SaleDetail } from './store'
 import { basketProblem, keptQty, unitsValue, type Fulfilment, type PaymentMethod, type Sale, type SaleInput, type SaleLine } from './model'
 import { isOutsideSale, outsideSaleInput, outsideUndoRefund, type OutsideForm } from './outside'
+import { FREE_NOTE, freeItemFields, freeLineProblem, freeSaleLine, type FreeLineInput } from './free-lines'
 
 /**
  * Shop sales across systems. The order of steps follows the inventory rule
@@ -24,13 +25,24 @@ export type LineResult = { ok: boolean; message: string; warning?: string }
 
 const why = (e: unknown) => (e instanceof ConflictError ? `${e.message}.` : e instanceof Error ? e.message : String(e))
 
-export async function createShopSale(input: SaleInput, requestId: string, actor: Actor, sw?: Stopwatch): Promise<SaleResult> {
-  const problem = basketProblem(input)
+/**
+ * `freeLines`: things without a code, typed at the counter (lib/sales/free-lines.ts). Each becomes an item
+ * just before the sale; if the sale is then refused, or a repeated tap finds it already recorded, those
+ * items are retired at once (disposed, with a note), so nothing typed is left standing in stock.
+ */
+export async function createShopSale(input: SaleInput & { freeLines?: FreeLineInput[] }, requestId: string, actor: Actor, sw?: Stopwatch): Promise<SaleResult> {
+  const free = input.freeLines ?? []
+  for (const f of free) {
+    const p = freeLineProblem(f)
+    if (p) return { ok: false, message: p }
+  }
+  // The basket rules (one line at least, discount ≤ value, …) over every line, typed ones included.
+  const problem = basketProblem({ ...input, lines: [...input.lines, ...free.map((f, k) => freeSaleLine(f, { id: `free:${k}`, version: 1 }))] })
   if (problem) return { ok: false, message: problem }
   const sales = getSalesStore()
   const ops = getOpsStore()
   // A repeated tap is answered BEFORE the website is touched (it used to take the website's stock a second time).
-  const [items, prior] = await Promise.all([ops.listItems({ ids: input.lines.map((l) => l.itemId), limit: input.lines.length }), sales.saleByRequest(requestId)])
+  const [items, prior] = await Promise.all([input.lines.length ? ops.listItems({ ids: input.lines.map((l) => l.itemId), limit: input.lines.length }) : Promise.resolve([]), sales.saleByRequest(requestId)])
   sw?.lap('read')
   if (prior) return { ok: true, sale: prior, replay: true, message: `Already recorded as ${prior.number}.` }
   const byId = new Map(items.map((i) => [i.id, i]))
@@ -65,22 +77,46 @@ export async function createShopSale(input: SaleInput, requestId: string, actor:
   }
   if (listed.length) sw?.lap('website')
 
-  // 2. The sale, every line or none.
+  // 2. Typed lines become items, then the sale takes every line or none.
+  const made: Item[] = []
+  const retire = async () => {
+    for (const it of made) {
+      try {
+        await ops.applyItem(it.id, { version: it.version, from: ['in_storage'] }, { status: 'disposed', dispositionNote: `${FREE_NOTE}: המכירה לא נשמרה` }, { type: 'dispose', actorEmail: actor.email, note: 'המכירה לא נשמרה' })
+      } catch {
+        // Left in storage; it has no label, so the stock count shows it.
+      }
+    }
+  }
+  try {
+    for (const f of free) made.push(await ops.createItem(freeItemFields(f, actor.email), { actorEmail: actor.email, refKind: 'sale_request', refId: requestId, note: FREE_NOTE }))
+  } catch (e) {
+    await retire()
+    const w = await undo()
+    return { ok: false, message: `Not sold: ${why(e)}${w ? ` ${w}` : ''}` }
+  }
+  for (const it of made) byId.set(it.id, it)
+  const lines = [...input.lines, ...free.map((f, k) => freeSaleLine(f, made[k]!))]
+  if (free.length) sw?.lap('free_items')
   let res: { sale: Sale; replay: boolean }
   try {
-    res = await sales.createSale(input, requestId, actor.email, { checked: true })
+    res = await sales.createSale({ ...input, lines }, requestId, actor.email, { checked: true })
   } catch (e) {
+    await retire()
     const w = await undo()
     return { ok: false, message: `Not sold: ${why(e)}${w ? ` ${w}` : ''}` }
   }
   sw?.lap('sale')
-  if (res.replay) return { ok: true, sale: res.sale, replay: true, message: `Already recorded as ${res.sale.number}.` }
+  if (res.replay) {
+    await retire()
+    return { ok: true, sale: res.sale, replay: true, message: `Already recorded as ${res.sale.number}.` }
+  }
 
   // 3. The customer's timeline. A failure here is reported, the sale stands.
   let warning: string | undefined
   if (input.contactId) {
     try {
-      const what = input.lines.map((l) => `${byId.get(l.itemId)!.sku}${l.quantity > 1 ? ` ×${l.quantity}` : ''}`).join(', ')
+      const what = lines.map((l) => `${byId.get(l.itemId)!.sku}${l.quantity > 1 ? ` ×${l.quantity}` : ''}`).join(', ')
       await touchContact(input.contactId, { channel: 'in_person', direction: 'none', summary: `Bought ${what} in the shop (${res.sale.number}, ${formatAgorot(res.sale.totalMinor)})`, refKind: 'sale', refId: res.sale.id }, actor.email, 'customer')
     } catch (e) {
       warning = `Sold, but the customer's timeline was not updated (${why(e)})`
@@ -92,7 +128,15 @@ export async function createShopSale(input: SaleInput, requestId: string, actor:
   //    answer and a failure only leaves a "sold out" card. A return relists and publishes it again.
   const soldOut = shifted.filter((s) => s.now === 0).map((s) => s.productId)
   if (soldOut.length) hideSoldOutSoon(soldOut, actor)
-  const deliveries = input.lines.filter((l) => l.fulfilment === 'delivery').length
+  // 5. A typed pickup line leaves with the customer now: hand it over, so it never waits in the pickup queue.
+  const freeIds = new Set(made.map((m) => m.id))
+  if (free.some((f) => f.fulfilment === 'pickup')) {
+    const detail = await sales.getSale(res.sale.id)
+    const now = (detail?.lines ?? []).filter((l) => freeIds.has(l.itemId) && l.fulfilment === 'pickup' && l.status === 'open')
+    const failed = (await Promise.all(now.map((l) => handOverLine(l.id, actor)))).filter((h) => !h.ok)
+    if (failed.length) warning = [warning, `Sold, but ${failed.length} item(s) without a code were not marked handed over: ${failed.map((h) => h.message).join(' ')}`].filter(Boolean).join(' ')
+  }
+  const deliveries = lines.filter((l) => l.fulfilment === 'delivery').length
   return { ok: true, sale: res.sale, message: `Sold: ${res.sale.number}, ${formatAgorot(res.sale.totalMinor)}${res.sale.discountMinor ? ` after a ${formatAgorot(res.sale.discountMinor)} discount` : ''}.${deliveries ? ` ${deliveries} ${deliveries === 1 ? 'delivery' : 'deliveries'} planned.` : ''}`, warning }
 }
 

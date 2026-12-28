@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useFormState } from 'react-dom'
-import { Check, Plus, ScanBarcode, Search, UserPlus, X } from 'lucide-react'
+import Link from 'next/link'
+import { Camera, Check, PackagePlus, Plus, ScanBarcode, Search, Trash2, UserPlus, X } from 'lucide-react'
 import { Submit, input } from '@/app/(app)/website/forms'
 import { Outcome } from '@/app/(app)/inventory/forms'
 import { createSaleAction } from '@/app/(app)/sales/actions'
@@ -11,6 +12,9 @@ import { formatAgorot } from '@/lib/money'
 import { MAX_COUPON, METHOD_LABEL, PAYMENT_METHODS, discountFromInput, type Fulfilment, type PaymentMethod } from '@/lib/sales/model'
 import { beep, isScanBurst } from '@/lib/inventory/scan-input'
 import { matchScan, looksLikeCode } from '@/lib/inventory/scan-code'
+import { ITEM_CATEGORIES } from '@/lib/inventory/categories'
+import { FREE_DEFAULT_CATEGORY, FREE_QTY_MAX, freeTitle } from '@/lib/sales/free-lines'
+import { BASKET_KEY, mergeBasket, nextFreeKey, readBasket, type SavedLine } from '@/lib/sales/saved-basket'
 import { COPY, SALE_COPY, METHOD_LABEL_HE, minorToShekels, shekelsToMinor, type Lang } from './copy'
 
 export interface CheckoutItem {
@@ -31,14 +35,9 @@ export interface CheckoutItem {
   location: string | null
 }
 
-interface Line {
-  itemId: string
-  qty: number
-  price: string
+/** A basket line: an item (key = its id), or something without a code typed at the counter (key `free:<n>`). */
+interface Line extends SavedLine {
   fulfilment: Fulfilment
-  address: string
-  date: string
-  window: string
 }
 
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[֑-ׇ'"׳״-]/g, '')
@@ -73,8 +72,50 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
   const ts = SALE_COPY[lang]
   const methodLabel = lang === 'he' ? METHOD_LABEL_HE : METHOD_LABEL
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items])
-  const lineFor = (i: CheckoutItem): Line => ({ itemId: i.id, qty: 1, price: minorToShekels(i.priceMinor), fulfilment: 'pickup', address: '', date: '', window: '' })
-  const [lines, setLines] = useState<Line[]>(() => preselect.map((id) => byId.get(id)).filter((i): i is CheckoutItem => !!i).map(lineFor))
+  const lineFor = (i: CheckoutItem): Line => ({ key: i.id, qty: 1, price: minorToShekels(i.priceMinor), fulfilment: 'pickup', address: '', date: '', window: '' })
+  const opened = () => preselect.map((id) => byId.get(id)).filter((i): i is CheckoutItem => !!i).map(lineFor)
+  const [lines, setLines] = useState<Line[]>(opened)
+  const [freeOpen, setFreeOpen] = useState(false)
+  const [freeForm, setFreeForm] = useState({ title: '', category: FREE_DEFAULT_CATEGORY, price: '', qty: '1' })
+  const freeMinor = shekelsToMinor(freeForm.price)
+  const freeQty = Math.floor(Number(freeForm.qty))
+  const freeOk = freeMinor != null && freeMinor > 0 && freeQty >= 1 && freeQty <= FREE_QTY_MAX
+  const addFree = () => {
+    if (!freeOk) return
+    setLines((ls) => [...ls, { key: nextFreeKey(ls), qty: freeQty, price: freeForm.price, fulfilment: 'pickup', address: '', date: '', window: '', free: { title: freeForm.title.trim(), category: freeForm.category } }])
+    setFreeForm((f) => ({ ...f, title: '', price: '', qty: '1' }))
+    setFreeOpen(false)
+    setScanNote(null)
+  }
+  // Shop mode keeps the basket on this device, so a label scanned with the phone camera (which opens this page
+  // again with that item) adds to the basket instead of replacing it (lib/sales/saved-basket.ts).
+  const keep = base === '/shop'
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    if (!keep) return
+    let saved: SavedLine[] = []
+    try {
+      saved = readBasket(localStorage.getItem(BASKET_KEY), Date.now())
+    } catch {
+      // Storage off (private mode): the basket simply is not kept.
+    }
+    if (saved.length) {
+      setLines(mergeBasket(saved as Line[], opened(), (k) => byId.has(k)))
+      setScanNote(null)
+    }
+    setRestored(true)
+    // Once, on opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (!keep || !restored) return
+    try {
+      if (lines.length) localStorage.setItem(BASKET_KEY, JSON.stringify({ at: Date.now(), requestId, lines }))
+      else localStorage.removeItem(BASKET_KEY)
+    } catch {
+      // Not kept; nothing else depends on it.
+    }
+  }, [keep, restored, lines, requestId])
   const [q, setQ] = useState('')
   const [contactId, setContactId] = useState('')
   const [nc, setNc] = useState({ name: '', phone: '', email: '' })
@@ -101,7 +142,7 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
       setQ('') // the message names the code; an empty box is ready for the next scan
       return
     }
-    const at = lines.findIndex((l) => l.itemId === hit.id)
+    const at = lines.findIndex((l) => l.key === hit.id)
     if (at >= 0) {
       const l = lines[at]!
       if (hit.kind === 'batch' && l.qty < hit.quantity) {
@@ -151,7 +192,7 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
     if (window.matchMedia?.('(pointer: fine)').matches) search.current?.focus()
   }, [])
 
-  const inBasket = new Set(lines.map((l) => l.itemId))
+  const inBasket = new Set(lines.map((l) => l.key))
   const words = norm(q).split(/\s+/).filter(Boolean)
   const found = items.filter((i) => !inBasket.has(i.id) && words.every((w) => [i.sku, i.title, i.category, i.colors, i.material].some((f) => norm(f).includes(w)))).slice(0, 30)
 
@@ -165,7 +206,7 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
 
   const problem =
     !lines.length ? t.emptyBasket
-    : lines.some((l) => shekelsToMinor(l.price) == null) ? t.needPrice
+    : lines.some((l) => shekelsToMinor(l.price) == null || (l.free && !((shekelsToMinor(l.price) ?? 0) > 0))) ? t.needPrice
     : lines.some((l) => l.fulfilment === 'delivery' && !l.address.trim()) ? t.needAddress
     : discountMinor == null ? t.badDiscount
     : discountMinor > grossMinor ? t.discountTooBig
@@ -177,13 +218,17 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
     contactId: contactId || null,
     newContact: !contactId && (nc.phone.trim() || nc.email.trim()) ? nc : null,
     note: note.trim() || null,
-    lines: lines.map((l) => {
-      const it = byId.get(l.itemId)!
+    lines: lines.filter((l) => !l.free).map((l) => {
+      const it = byId.get(l.key)!
       return {
-        itemId: l.itemId, version: it.version, quantity: l.qty, unitPriceMinor: shekelsToMinor(l.price) ?? 0, fulfilment: l.fulfilment,
+        itemId: l.key, version: it.version, quantity: l.qty, unitPriceMinor: shekelsToMinor(l.price) ?? 0, fulfilment: l.fulfilment,
         address: l.fulfilment === 'delivery' ? l.address.trim() || null : null, scheduledFor: l.fulfilment === 'delivery' ? l.date || null : null, timeWindow: l.fulfilment === 'delivery' ? l.window.trim() || null : null,
       }
     }),
+    freeLines: lines.filter((l) => l.free).map((l) => ({
+      title: l.free!.title, category: l.free!.category || null, quantity: l.qty, unitPriceMinor: shekelsToMinor(l.price) ?? 0, fulfilment: l.fulfilment,
+      address: l.fulfilment === 'delivery' ? l.address.trim() || null : null, scheduledFor: l.fulfilment === 'delivery' ? l.date || null : null, timeWindow: l.fulfilment === 'delivery' ? l.window.trim() || null : null,
+    })),
     discountMinor: discountMinor ?? 0,
     couponCode: coupon.trim() || null,
     payment: paidMinor > 0 && !toTerminal ? { amountMinor: paidMinor, method, note: null } : null,
@@ -217,6 +262,30 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
         </div>
         <p className="flex items-center gap-1.5 text-xs text-muted"><ScanBarcode aria-hidden className="h-4 w-4" />{t.scanHint}</p>
         {scanNote ? <p role="status" aria-live="polite" dir="auto" className={`rounded-md px-3 py-2 text-sm font-medium ${scanNote.ok ? 'bg-sage-soft text-forest' : 'border border-bad/30 bg-bad/5 text-bad'}`}>{scanNote.text}</p> : null}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-expanded={freeOpen} onClick={() => setFreeOpen((o) => !o)} className={`inline-flex h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors duration-150 ${freeOpen ? 'border-forest bg-forest text-cream' : 'border-line hover:bg-sunken'}`}><PackagePlus aria-hidden className="h-4 w-4" />{t.freeAdd}</button>
+          {shop ? <Link href="/shop/scan" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium hover:bg-sunken"><Camera aria-hidden className="h-4 w-4" />{t.scanAnother}</Link> : null}
+        </div>
+        {freeOpen ? (
+          <div className="flex flex-col gap-2 rounded-md border border-line/70 bg-ground/40 p-2">
+            <p className="text-xs text-muted">{t.freeHint}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="col-span-2 flex flex-col gap-1 text-sm"><span className="text-muted">{t.freeWhat} ({t.optional})</span>
+                <input value={freeForm.title} onChange={(e) => setFreeForm({ ...freeForm, title: e.target.value })} dir="auto" maxLength={120} placeholder={freeForm.category} className={input} />
+              </label>
+              <label className="col-span-2 flex flex-col gap-1 text-sm"><span className="text-muted">{t.category}</span>
+                <select value={freeForm.category} onChange={(e) => setFreeForm({ ...freeForm, category: e.target.value })} className={input}>{ITEM_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm"><span className="text-muted">{t.price}</span>
+                <input value={freeForm.price} onChange={(e) => setFreeForm({ ...freeForm, price: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addFree() } }} inputMode="decimal" dir="ltr" enterKeyHint="done" className={input} aria-required />
+              </label>
+              <label className="flex flex-col gap-1 text-sm"><span className="text-muted">{t.qty}</span>
+                <input type="number" min={1} max={FREE_QTY_MAX} value={freeForm.qty} onChange={(e) => setFreeForm({ ...freeForm, qty: e.target.value })} dir="ltr" className={input} />
+              </label>
+            </div>
+            <button type="button" disabled={!freeOk} onClick={addFree} className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-forest bg-forest px-4 text-sm font-semibold text-cream disabled:border-line disabled:bg-sunken disabled:text-muted"><Plus aria-hidden className="h-4 w-4" />{t.freeToBasket}{freeOk ? ` · ${formatAgorot(freeMinor! * freeQty)}` : ''}</button>
+          </div>
+        ) : null}
         {!showList ? null : found.length === 0 ? <p className="text-sm text-muted">{t.noMatch}</p> : (
           <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto">
             {found.map((i) => (
@@ -241,26 +310,31 @@ export function Checkout({ items, contacts, allowNewContact, lang, base, presele
         <input type="hidden" name="basket" value={basket} />
         <input type="hidden" name="base" value={base} />
         <section className="flex flex-col gap-2 rounded-lg border border-line bg-surface p-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">{t.basket}{lines.length ? <span className="num inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-sage-soft px-2 text-xs text-forest">{lines.length}</span> : null}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">{t.basket}{lines.length ? <span className="num inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-sage-soft px-2 text-xs text-forest">{lines.length}</span> : null}</h2>
+            {lines.length > 1 ? <button type="button" onClick={() => { if (window.confirm(t.clearBasketAsk)) setLines([]) }} className="inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm text-muted hover:bg-sunken"><Trash2 aria-hidden className="h-4 w-4" />{t.clearBasket}</button> : null}
+          </div>
           {lines.length === 0 ? <p className="text-sm text-muted">{t.emptyBasket}</p> : lines.map((l, i) => {
-            const it = byId.get(l.itemId)!
+            const it: Pick<CheckoutItem, 'title' | 'sku' | 'photoUrl' | 'priceMinor' | 'status' | 'kind' | 'quantity'> = l.free
+              ? { title: freeTitle({ title: l.free.title, category: l.free.category || null }), sku: '', photoUrl: null, priceMinor: null, status: 'in_storage', kind: 'batch', quantity: FREE_QTY_MAX }
+              : byId.get(l.key)!
             return (
-              <div key={l.itemId} className="flex flex-col gap-2 rounded-md border border-line/70 bg-ground/40 p-2">
+              <div key={l.key} className="flex flex-col gap-2 rounded-md border border-line/70 bg-ground/40 p-2">
                 <div className="flex items-start gap-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {it.photoUrl ? <img src={it.photoUrl} alt="" className="h-12 w-12 shrink-0 rounded object-cover" /> : null}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-ink" dir="auto">{it.title}</p>
-                    <p className="text-xs text-muted"><span dir="ltr">{it.sku}</span>{it.priceMinor != null ? ` · ${t.listed} ${formatAgorot(it.priceMinor)}` : ''}</p>
+                    <p className="text-xs text-muted">{l.free ? t.freeTag : <><span dir="ltr">{it.sku}</span>{it.priceMinor != null ? ` · ${t.listed} ${formatAgorot(it.priceMinor)}` : ''}</>}</p>
                     {it.status === 'listed' ? <p className="text-xs text-warn">{t.listedWarn}</p> : null}
                   </div>
-                  <button type="button" aria-label={`${t.remove} ${it.sku}`} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-muted hover:bg-sunken">
+                  <button type="button" aria-label={`${t.remove} ${it.sku || it.title}`} onClick={() => setLines((ls) => ls.filter((_, k) => k !== i))} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-muted hover:bg-sunken">
                     <X aria-hidden className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {it.kind === 'batch' ? (
-                    <label className="flex flex-col gap-1 text-sm"><span className="text-muted">{t.qty} ({t.of} {it.quantity})</span>
+                    <label className="flex flex-col gap-1 text-sm"><span className="text-muted">{t.qty}{l.free ? '' : ` (${t.of} ${it.quantity})`}</span>
                       <input type="number" min={1} max={it.quantity} value={l.qty} onChange={(e) => set(i, { qty: Math.max(1, Math.min(it.quantity, Math.floor(Number(e.target.value) || 1))) })} dir="ltr" className={input} />
                     </label>
                   ) : null}

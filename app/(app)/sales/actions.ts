@@ -9,7 +9,7 @@ import { runAct, formStr as str, formShekels, type ActionState } from '@/lib/ops
 import { runOpsSync } from '@/lib/sync/run'
 import { upsertContact } from '@/lib/crm/service'
 import { moveDelivery } from '@/lib/deliveries/service'
-import { FULFILMENTS, MAX_COUPON, PAYMENT_METHODS, basketProblem, type PaymentMethod } from '@/lib/sales/model'
+import { FULFILMENTS, MAX_COUPON, PAYMENT_METHODS, type PaymentMethod } from '@/lib/sales/model'
 import { refundAfterReturn, returnReason } from '@/lib/sales/returns'
 import { getSalesStore } from '@/lib/sales/store'
 import { returnItem } from '@/lib/inventory/service'
@@ -22,6 +22,7 @@ import { websiteRefusalHe } from '@/lib/sales/website-refusal'
 import { cancelTerminalCharge, growRefundsFor, refundOnGrow, startTerminalCharge } from '@/lib/sales/terminal'
 import { stopwatch } from '@/lib/stopwatch'
 import type { Sale } from '@/lib/sales/model'
+import { FREE_QTY_MAX, FREE_TITLE_MAX } from '@/lib/sales/free-lines'
 
 /** Run the website → command center sync now instead of waiting for the hourly sweep. Idempotent. */
 export async function syncNowAction(_p: ActionState, _f: FormData): Promise<ActionState> {
@@ -61,8 +62,23 @@ const basket = z.object({
         timeWindow: z.string().max(60).nullable().optional(),
       }),
     )
-    .min(1)
     .max(50),
+  /** Things without a code, typed at the counter (lib/sales/free-lines.ts). */
+  freeLines: z
+    .array(
+      z.object({
+        title: z.string().max(FREE_TITLE_MAX),
+        category: z.string().max(60).nullable(),
+        quantity: z.number().int().min(1).max(FREE_QTY_MAX),
+        unitPriceMinor: z.number().int().min(1).max(100_000_000),
+        fulfilment: z.enum(FULFILMENTS),
+        address: z.string().max(300).nullable().optional(),
+        scheduledFor: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        timeWindow: z.string().max(60).nullable().optional(),
+      }),
+    )
+    .max(50)
+    .optional(),
   discountMinor: z.number().int().min(0).max(100_000_000).optional(),
   couponCode: z.string().max(MAX_COUPON).nullable().optional(),
   payment: z.object({ amountMinor: z.number().int().min(1).max(100_000_000), method: z.enum(PAYMENT_METHODS), note: z.string().max(300).nullable().optional() }).nullable(),
@@ -78,14 +94,15 @@ export async function createSaleAction(_p: ActionState, f: FormData): Promise<Ac
   } catch {
     return { ok: false, message: 'The basket could not be read. Reload and try again.' }
   }
-  const problem = basketProblem(parsed)
-  if (problem) return { ok: false, message: problem }
+  const free = parsed.freeLines ?? []
+  if (!parsed.lines.length && !free.length) return { ok: false, message: 'Add at least one item.' }
+  if (parsed.lines.length + free.length > 50) return { ok: false, message: 'At most 50 lines in one sale.' }
   if (parsed.terminal && parsed.payment) return { ok: false, message: 'Pick one way to pay.' }
   let sold: Sale | null = null
   let fresh = false
   // Where one sale spends its time, kept on its audit rows (read by the production check's timing run).
   const sw = stopwatch()
-  const res = await runAct('inventory', ['inventory:financial'], 'sale.create', `sale:${parsed.requestId}`, { lines: parsed.lines.length, totalMinor: parsed.lines.reduce((a, l) => a + l.quantity * l.unitPriceMinor, 0) - (parsed.discountMinor ?? 0), discountMinor: parsed.discountMinor ?? 0, couponCode: parsed.couponCode?.trim() || null, paidMinor: parsed.payment?.amountMinor ?? 0 }, async (u) => {
+  const res = await runAct('inventory', ['inventory:financial'], 'sale.create', `sale:${parsed.requestId}`, { lines: parsed.lines.length + free.length, freeLines: free.length, totalMinor: [...parsed.lines, ...free].reduce((a, l) => a + l.quantity * l.unitPriceMinor, 0) - (parsed.discountMinor ?? 0), discountMinor: parsed.discountMinor ?? 0, couponCode: parsed.couponCode?.trim() || null, paidMinor: parsed.payment?.amountMinor ?? 0 }, async (u) => {
     sw.lap('start')
     let contactId = parsed.contactId
     if (!contactId && parsed.newContact && (parsed.newContact.phone.trim() || parsed.newContact.email.trim())) {
@@ -97,8 +114,8 @@ export async function createSaleAction(_p: ActionState, f: FormData): Promise<Ac
       contactId = c.contact.id
       sw.lap('new_contact')
     }
-    if (!contactId && parsed.lines.some((l) => l.fulfilment === 'delivery')) return { ok: false, message: 'A delivery needs a customer to call. Pick or add one.' }
-    const r = await createShopSale({ contactId, note: parsed.note, lines: parsed.lines, discountMinor: parsed.discountMinor ?? 0, couponCode: parsed.couponCode?.trim() || null, payment: parsed.payment }, parsed.requestId, actorOf(u), sw)
+    if (!contactId && [...parsed.lines, ...free].some((l) => l.fulfilment === 'delivery')) return { ok: false, message: 'A delivery needs a customer to call. Pick or add one.' }
+    const r = await createShopSale({ contactId, note: parsed.note, lines: parsed.lines, freeLines: free, discountMinor: parsed.discountMinor ?? 0, couponCode: parsed.couponCode?.trim() || null, payment: parsed.payment }, parsed.requestId, actorOf(u), sw)
     if (r.ok) {
       sold = r.sale
       fresh = !r.replay

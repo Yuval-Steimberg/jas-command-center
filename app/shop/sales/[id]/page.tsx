@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { Plus } from 'lucide-react'
 import { SaleDetail } from '@/components/sales/sale-detail'
+import { ClearSoldBasket } from '@/components/shop/clear-basket'
 import { getSession } from '@/lib/auth/session'
 import { can } from '@/lib/auth/rbac'
 import { getOpsStore } from '@/lib/ops'
@@ -27,6 +28,7 @@ export default async function ShopSalePage({ params }: { params: { id: string } 
   const { v, locations, terminal } = res.data!
   return (
     <div className="flex flex-col gap-4">
+      <ClearSoldBasket requestId={v.sale.requestId} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold text-ink">מכירה <span dir="ltr">{v.sale.number}</span></h1>
