@@ -41,6 +41,7 @@ import { getSupplierStore } from '@/lib/suppliers/store'
 import { getSalesStore } from '@/lib/sales/store'
 import { getTerminalStore } from '@/lib/sales/terminal-store'
 import { growTerminalSetup } from '@/lib/sales/terminal'
+import { refundMode, tokenOf } from '@/lib/payments/grow-refund'
 import { OpsSetupError } from '@/lib/ops/store'
 import { OPEN_PO, isOverdue } from '@/lib/suppliers/model'
 import { searchGiftCards, getGiftCard, getGiftCardHealth } from '@/lib/integrations/gift-cards/adapter'
@@ -151,8 +152,11 @@ export async function runSelfCheck(now = new Date()) {
         const n = (st: string) => charges.filter((c) => c.status === st).length
         const paid = charges.filter((c) => c.status === 'paid')
         const outcomes = `30d charges: ${charges.length} (sent ${n('sent')}, paid ${paid.length} [payment recorded ${paid.filter((c) => c.paymentId).length}, approve errors ${paid.filter((c) => c.approveError).length}], failed ${n('failed')}, cancelled ${n('cancelled')})${charges[0] ? `, newest ${charges[0].createdAt.slice(0, 16)}Z ${charges[0].status}` : ''}`
+        // Grow refunds need transactionId + transactionToken from the update: list which field NAMES arrive (never values).
+        const keys = [...new Set(paid.flatMap((c) => Object.keys(c.raw ?? {})))].sort()
+        const refunds = `refunds ${refundMode(env().growTerminal.refunds)}; paid-update fields: ${keys.length ? keys.join(',') : 'none yet'}; with transactionToken ${paid.filter((c) => tokenOf(c.raw)).length}/${paid.length}`
         return s.on
-          ? { section: 'ops', name: 'Card terminal (migration 0007)', state: 'ok', latencyMs: null, detail: `table present, ${s.config.devices.length} device(s), ${s.config.apiKey ? 'with' : 'without'} apiKey; ${outcomes}` }
+          ? { section: 'ops', name: 'Card terminal (migration 0007)', state: 'ok', latencyMs: null, detail: `table present, ${s.config.devices.length} device(s), ${s.config.apiKey ? 'with' : 'without'} apiKey; ${outcomes}; ${refunds}` }
           : { section: 'ops', name: 'Card terminal (migration 0007)', state: 'not_configured', latencyMs: null, detail: `table present; needs ${s.missing.join(', ')}` }
       },
       (e): Probe =>

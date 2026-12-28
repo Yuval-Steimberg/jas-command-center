@@ -315,6 +315,14 @@ Shop card terminal (`docs/GROW_TERMINAL.md`, migration `0007_terminal_charges.sq
   Never a second tab: iOS Safari pauses the tab that opened it, so the link never arrived (2026-11-19). The terminal must have the
   "מסופון סליקה" app open (not GROW); the link is opened on another device.
 
+- Card refunds through Grow (`lib/payments/grow-refund.ts` pure + `refundOnGrow` in `lib/sales/terminal.ts`; yuval 2026-12-28 after Grow
+  pointed at refundTransaction): offered on the shop return form as "זיכוי לכרטיס דרך Grow" for a sale paid on the terminal. `GROW_REFUNDS`
+  = off (default) | test (owner role only, for the first real ₪1 refund) | on. Grow is called FIRST; the negative payment
+  (`growrefund:<chargeId>:` request id, which is also how a charge's earlier refunds are counted) is recorded only after Grow says
+  status 1; a timeout is "unknown": never retried, never recorded. Grow's rules (support, 2026-12-27): full refund any time, PARTIAL
+  only from the Israeli day after the charge (`planGrowRefund` refuses it the same day), fee not returned, account balance must cover it.
+  Needs `transactionToken` in the stored server update (`raw`); the production check lists which update field names arrive.
+
 Volunteer scheduling (`docs/VOLUNTEERS.md` "Scheduling", migration `0011_volunteer_schedule.sql`, `app/schedule/`, `lib/schedule/`):
 - Schedule mode `/schedule` (Hebrew, phone, like /shop) for a location's scheduler (role `scheduler` → `/` redirects there).
   Volunteers only see their days and report absences in the volunteer app; self sign-up is off unless `VOLUNTEER_OPEN_SIGNUP=on`.

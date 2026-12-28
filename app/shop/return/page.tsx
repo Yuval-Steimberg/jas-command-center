@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { randomUUID } from 'node:crypto'
 import { Search } from 'lucide-react'
-import { requirePageAccess } from '@/lib/auth/session'
+import { getSession, requirePageAccess } from '@/lib/auth/session'
+import { growRefundsFor } from '@/lib/sales/terminal'
 import { loadOps } from '@/lib/ops/guard'
 import { returnSearch } from '@/lib/sales/views'
 import { formatDay } from '@/lib/format'
@@ -17,7 +18,8 @@ export const dynamic = 'force-dynamic'
 export default async function ShopReturnPage({ searchParams }: { searchParams?: { q?: string } }) {
   await requirePageAccess('inventory:financial')
   const q = (searchParams?.q ?? '').slice(0, 120)
-  const res = await loadOps(() => returnSearch(q))
+  const s = (await getSession())!
+  const res = await loadOps(() => returnSearch(q, new Date(), { grow: growRefundsFor(s.user.role) }))
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <div>
