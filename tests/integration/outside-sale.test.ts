@@ -46,6 +46,8 @@ async function website(products: Product[]) {
       Object.assign(p, (b.patch as Partial<Product>) ?? {})
       return { status: 200, body: { product: full(p) } }
     }
+    // An older website (no stock-take) answers an unknown action with 400, as the real one does.
+    if (b.action === 'stock-take') return { status: 400, body: { error: 'Unknown action' } }
     return { status: 200, body: {} }
   })
   closers.push(s.close)

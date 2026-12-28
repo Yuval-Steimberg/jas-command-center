@@ -6,6 +6,8 @@ import { listWebsiteProductsByIds } from '@/lib/integrations/website/manage'
 import { searchGiftCards } from '@/lib/integrations/gift-cards/adapter'
 import { getOpsSnapshot } from '@/lib/ops/snapshot'
 import { getSalesStore } from '@/lib/sales/store'
+import { checkoutData } from '@/lib/sales/views'
+import { pairDurations } from './pairs'
 
 /**
  * How long the reads behind a page take in production, each one ALONE and in
@@ -94,12 +96,42 @@ export async function runTimings(): Promise<{ region: string | null; authSigning
   const { data: owner } = await db.from('cc_profiles').select('auth_user_id').eq('is_active', true).not('auth_user_id', 'is', null).limit(1).maybeSingle()
   if (owner?.auth_user_id) out.push(await time('Signed-in user lookup (profile + roles + permissions)', 2, () => resolveProfile(owner.auth_user_id as string), deadline))
   out.push(await time('Inventory/CRM snapshot (overview, top bar)', 2, async () => must(await getOpsSnapshot()), deadline))
+  // What the sale page (/shop/sell, also where a scanned label lands) reads before it can show the basket.
+  let payloadKb: number | null = null
+  out.push(await time('Shop sale page: items + customers (checkoutData)', 2, async () => {
+    payloadKb = Math.round(JSON.stringify(await checkoutData({ crm: true, pii: true })).length / 1024)
+  }, deadline))
+  if (payloadKb != null) out.push({ name: `Shop sale page: data sent to the phone ≈ ${payloadKb} KB (before compression)`, runsMs: [], medianMs: null })
   out.push(await time('Shop sales, last 30 days', 2, () => getSalesStore().listSales({ since: new Date(Date.now() - 30 * 86_400_000).toISOString(), limit: 500 }), deadline))
   // Sources, through the same adapters the pages use (uncached reads).
   out.push(await time('Website endpoint: one product', 2, async () => must(await listWebsiteProductsByIds([1])), deadline))
   out.push(await time('Gift card endpoint: card search', 2, async () => must(await searchGiftCards('zz-timing')), deadline))
+  out.push(...(await recentPairs(db).catch((e: unknown) => [{ name: 'Add item: recorded timings', runsMs: [], medianMs: null, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }])))
   out.push(...(await recentSaleSteps(db).catch((e: unknown) => [{ name: 'Shop sales: recorded step timings', runsMs: [], medianMs: null, error: (e instanceof Error ? e.message : String(e)).slice(0, 160) }])))
   return { region: process.env.VERCEL_REGION ?? null, authSigningKeys: keys, timings: out }
+}
+
+/**
+ * Adding an item, as staff lived it: the time between an action's `requested`
+ * audit row and its outcome row, per person (photo AI fill = the model call;
+ * save = the item write). Plus the save's own step timings where recorded.
+ * Newest 30 pairs; times only.
+ */
+async function recentPairs(db: ReturnType<typeof supabaseAdmin>): Promise<Timing[]> {
+  const out: Timing[] = []
+  for (const [action, label] of [['inventory.photo.describe', 'Add item: AI fill from the photo (model call)'], ['inventory.create', 'Add item: save']] as const) {
+    const { data, error } = await db.from('cc_audit_log').select('at, actor_email, outcome').eq('action', action).order('at', { ascending: false }).limit(120)
+    if (error) throw new Error(error.message)
+    const xs = pairDurations((data ?? []) as { at: string; actor_email: string; outcome: string }[]).slice(0, 30)
+    out.push(xs.length ? { name: `${label} (${xs.length} recent)`, runsMs: xs.slice(0, 5), medianMs: median(xs) } : { name: `${label}: no recorded pairs yet`, runsMs: [], medianMs: null })
+  }
+  const { data } = await db.from('cc_audit_log').select('detail').eq('action', 'inventory.create').eq('outcome', 'succeeded').not('detail->ms', 'is', null).order('at', { ascending: false }).limit(30)
+  const rows = (data ?? []).map((r) => (r as { detail: { ms?: Record<string, number> } }).detail.ms).filter((m): m is Record<string, number> => !!m)
+  for (const step of [...new Set(rows.flatMap((m) => Object.keys(m)))]) {
+    const ys = rows.map((m) => m[step]).filter((x): x is number => typeof x === 'number')
+    out.push({ name: `Add item save (${ys.length} recorded): ${step}`, runsMs: ys.slice(0, 5), medianMs: median(ys) })
+  }
+  return out
 }
 
 /**

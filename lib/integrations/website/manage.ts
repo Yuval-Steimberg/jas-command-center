@@ -550,6 +550,17 @@ export const setWebsiteInquiryHandled = (id: number, handled: boolean, by: strin
 export const setWebsiteStock = (id: number, expectQuantity: number, quantity: number) =>
   write('stock-set', { id, expectQuantity, quantity }, (d) => z.object({ product: z.object({ id: z.number(), quantity: z.number().int().nullable(), in_stock: z.boolean().nullable(), updated_at: z.string() }).passthrough() }).parse(d).product)
 
+/**
+ * A shop sale's website step in ONE call (website `stock-take`): the website
+ * reads, checks `need` and the payment holds, and writes with a compare-and-set
+ * that it re-reads itself. `short` = fewer than `need` there, nothing written.
+ * It replaced read + `stock-set` (two round trips, ~1 s each from hnd1) while
+ * the customer waits. An older website answers HTTP 400 (unknown action):
+ * the caller then falls back to the two calls.
+ */
+export const takeWebsiteStockOnce = (id: number, units: number | 'all', need: number | null) =>
+  write('stock-take', { id, units, need }, (d) => z.object({ had: z.number().int(), now: z.number().int(), short: z.boolean() }).parse(d))
+
 /** Exactly these products (the listings inventory created). An older website ignores `ids`, so the result is filtered here too. */
 export async function listWebsiteProductsByIds(ids: number[]): Promise<SourceResult<WebsiteProduct[]>> {
   const m = missing()

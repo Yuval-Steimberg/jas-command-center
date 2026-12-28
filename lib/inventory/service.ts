@@ -4,10 +4,11 @@ import { getOpsStore, ConflictError } from '@/lib/ops'
 import type { Condition, Item, ItemPatch, MovementType } from '@/lib/ops/types'
 import { getFieldItems, intakeBlocker } from '@/lib/integrations/furniture/intake'
 import {
-  deleteWebsiteProduct, getWebsiteProduct, getWebsiteProductMeta, listWebsiteProducts, listWebsiteProductsByIds, saveWebsiteProduct, setWebsiteStock, updateWebsiteProduct,
+  deleteWebsiteProduct, getWebsiteProduct, getWebsiteProductMeta, listWebsiteProducts, listWebsiteProductsByIds, saveWebsiteProduct, setWebsiteStock, takeWebsiteStockOnce, updateWebsiteProduct,
   type WebsiteProduct,
 } from '@/lib/integrations/website/manage'
 import { shekelsToAgorot } from '@/lib/money'
+import { SourceError } from '@/lib/integrations/http'
 import { websiteQty } from '@/lib/sync/products'
 import { AVAILABLE, FIELD_CONDITION, OPS, draftProduct, websiteCategoryFor } from './model'
 import { isPriceDrop } from './slow-movers'
@@ -47,15 +48,10 @@ async function websiteQuantity(productId: number): Promise<{ ok: true; quantity:
 /** Take a listed item off sale on the website. Returns the quantity it had (to restore on undo). */
 async function zeroWebsite(item: Item): Promise<{ ok: true; had: number } | { ok: false; message: string }> {
   if (item.websiteProductId == null) return { ok: true, had: 0 }
-  const q = await websiteQuantity(item.websiteProductId)
-  if (!q.ok) return q
   // A listed piece with nothing left on the website was sold there (its order not in inventory yet): refuse,
-  // never "succeed" without taking anything, which was a double sale.
-  if (q.quantity === 0) return { ok: false, message: 'נמכר כבר באתר (המלאי באתר 0); ההזמנה תיכנס למערכת בדקות הקרובות' }
-  // An outage is an answer here too: the item stays on sale online and nothing changes in inventory.
-  const r = await setWebsiteStock(item.websiteProductId, q.quantity, 0).catch((e: unknown) => ({ ok: false as const, message: `the website could not be reached (${e instanceof Error ? e.message : String(e)})` }))
-  if (!r.ok) return { ok: false, message: r.message }
-  return { ok: true, had: q.quantity }
+  // never "succeed" without taking anything, which was a double sale. An outage is an answer here too.
+  const r = await takeWebsiteStock(item.websiteProductId, 'all', { need: 1 })
+  return r.ok ? { ok: true, had: r.had } : { ok: false, message: r.message }
 }
 
 /**
@@ -81,18 +77,34 @@ export async function shiftWebsiteStock(productId: number, delta: number): Promi
  * reading with `shiftWebsiteStock(id, 0)` and then shifting, one call fewer.
  */
 export async function takeWebsiteStock(productId: number, units: number | 'all', opts: { need?: number } = {}): Promise<{ ok: true; had: number; now: number } | { ok: false; message: string; soldOnline?: boolean }> {
+  // One round trip where the website has `stock-take`; the read + compare-and-set below for an older one.
+  try {
+    const r = await takeWebsiteStockOnce(productId, units, opts.need ?? null)
+    if (!r.ok) return { ok: false, message: r.message }
+    if (r.value.short) return soldOnline(r.value.had)
+    return { ok: true, had: r.value.had, now: r.value.now }
+  } catch (e) {
+    // 400 = a website without `stock-take`; not connected = the read below says so in its own words.
+    const fallBack = e instanceof SourceError && (e.status === 400 || (e.status === null && /not connected/.test(e.message)))
+    if (!fallBack) {
+      if (e instanceof SourceError && e.status === 404) return { ok: false, message: `Website product #${productId} no longer exists. Unlink it by returning the item to storage.` }
+      return { ok: false, message: `the website could not be reached (${e instanceof Error ? e.message : String(e)})` }
+    }
+  }
   const q = await websiteQuantity(productId)
   if (!q.ok) return q
   // The website's stock is the one claim both sides take with a compare-and-set. Fewer units there than this
   // sale needs = the website sold them (or a shopper is paying), and the order has not reached inventory yet.
   // Selling anyway was the double sale: 'all' on 0 used to "succeed" without changing anything.
-  if (opts.need != null && q.quantity < opts.need) return { ok: false, soldOnline: true, message: q.quantity === 0 ? 'נמכר כבר באתר (המלאי באתר 0). אל תמכרו אותו כאן; ההזמנה תיכנס למערכת בדקות הקרובות' : `באתר נשארו רק ${q.quantity}; השאר נמכרו באתר` }
+  if (opts.need != null && q.quantity < opts.need) return soldOnline(q.quantity)
   const next = units === 'all' ? 0 : q.quantity - Math.min(units, q.quantity)
   if (next === q.quantity) return { ok: true, had: q.quantity, now: next }
   const r = await setWebsiteStock(productId, q.quantity, next).catch((e: unknown) => ({ ok: false as const, message: `the website could not be reached (${e instanceof Error ? e.message : String(e)})` }))
   if (!r.ok) return { ok: false, message: r.message }
   return { ok: true, had: q.quantity, now: next }
 }
+
+const soldOnline = (left: number) => ({ ok: false as const, soldOnline: true, message: left === 0 ? 'נמכר כבר באתר (המלאי באתר 0). אל תמכרו אותו כאן; ההזמנה תיכנס למערכת בדקות הקרובות' : `באתר נשארו רק ${left}; השאר נמכרו באתר` })
 
 export async function undoWebsiteShift(productId: number, shift: { had: number; now: number }): Promise<string | undefined> {
   if (shift.had === shift.now) return undefined
