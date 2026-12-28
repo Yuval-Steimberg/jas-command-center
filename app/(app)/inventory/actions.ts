@@ -8,6 +8,7 @@ import { requirePermission, userCan, type CurrentUser } from '@/lib/auth/session
 import { audit } from '@/lib/audit/audit'
 import type { Permission } from '@/lib/auth/rbac'
 import type { Item } from '@/lib/ops/types'
+import { stopwatch } from '@/lib/stopwatch'
 import { runAct, formStr, formShekels, errText, type ActionState, type ActResult } from '@/lib/ops/act'
 import { getOpsStore, OpsSetupError } from '@/lib/ops'
 import { CONDITIONS, LOCATION_KINDS, REFURB_LEVELS, REFURB_STATUSES, type Condition, type ItemPatch, type RefurbLevel, type RefurbStatus } from '@/lib/ops/types'
@@ -188,7 +189,10 @@ export async function createItemAction(_p: ActionState, f: FormData): Promise<Ac
   // (photo, approved price, not in the workshop): see lib/inventory/catalog.ts.
   const wanted = f.get('onWebsite') === 'yes'
   let createdId = ''
+  // Where a save spends its time, kept on its audit row (the production check's timing run reads it).
+  const sw = stopwatch()
   const res = await act(['inventory:write'], 'inventory.create', 'item:new', { title, website: wanted }, async (u) => {
+    sw.lap('start')
     const item = await createManualItem(
       { ...fields.patch, title, quantity: qty, kind: qty > 1 ? 'batch' : 'unique', locationId: locationOf(f) ?? (await placeLocation(f)), websiteWanted: wanted },
       actorOf(u),
@@ -196,7 +200,8 @@ export async function createItemAction(_p: ActionState, f: FormData): Promise<Ac
       str(f, 'origin', 500) ?? str(f, 'note', 500) ?? undefined,
     )
     createdId = item.id
-    return { ok: true, message: `Created ${item.sku}.` }
+    sw.lap('create')
+    return { ok: true, message: `Created ${item.sku}.`, ms: sw.ms() }
   }, ['/inventory', '/shop'])
   if (!res.ok || !createdId) return res
   const shop = f.get('base') === '/shop'

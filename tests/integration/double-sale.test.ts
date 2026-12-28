@@ -28,12 +28,31 @@ afterEach(async () => {
   closers = []
 })
 
+/** true = a website with the one-call `stock-take`; false = an older one (read + `stock-set`). */
+let TAKE = false
+
 async function website(products: Product[], opts: { paying?: number[] } = {}) {
   const map = new Map(products.map((p) => [p.id, p]))
   const writes: string[] = []
+  const stockCalls: string[] = []
   const full = (p: Product) => ({ ...p, slug: `p-${p.id}`, name_he: 'x', price: 500, name_en: null, original_price: null, featured: false, image_url: null, categories: null })
   const s = await fakeServer((r: { body: string }) => {
     const b = JSON.parse(r.body) as Record<string, unknown>
+    if (['products-list', 'stock-set', 'stock-take'].includes(String(b.action))) stockCalls.push(String(b.action))
+    if (b.action === 'stock-take' && TAKE) {
+      // The website's own rule (_stock.ts takeStock).
+      const p = map.get(b.id as number)
+      if (!p) return { status: 404, body: { error: 'no such product' } }
+      const had = p.in_stock === false ? 0 : p.quantity
+      if (b.need != null && had < (b.need as number)) return { status: 200, body: { product: p, had, now: had, short: true } }
+      const now = b.units === 'all' ? 0 : had - Math.min(b.units as number, had)
+      if (now === had) return { status: 200, body: { product: p, had, now, short: false } }
+      if (opts.paying?.includes(p.id)) return { status: 409, body: { error: 'Someone is paying for this product on the website right now. Try again in 30 minutes, or once their payment has gone through.' } }
+      writes.push(`stock:${String(b.id)}`)
+      p.quantity = now
+      p.in_stock = now > 0
+      return { status: 200, body: { product: p, had, now, short: false } }
+    }
     if (b.action === 'products-list') return { status: 200, body: { products: [...map.values()].filter((p) => !b.ids || (b.ids as number[]).includes(p.id)).map(full) } }
     if (b.action === 'orders-list') return { status: 200, body: { orders: [] } }
     if (b.action === 'stock-set') {
@@ -59,12 +78,25 @@ async function website(products: Product[], opts: { paying?: number[] } = {}) {
   closers.push(s.close)
   process.env.WEBSITE_URL = s.url
   process.env.WEBSITE_COMMAND_CENTER_KEY = 'k'.repeat(40)
-  return { map, writes }
+  return { map, writes, stockCalls }
 }
 
 const line = (itemId: string, quantity = 1) => ({ itemId, quantity, unitPriceMinor: 50000, fulfilment: 'pickup' as const })
 
-describe('a piece cannot be sold twice, shop and website', () => {
+for (const take of [false, true]) describe(`a piece cannot be sold twice, shop and website (${take ? 'one-call stock-take' : 'older website: read + stock-set'})`, () => {
+  beforeEach(() => {
+    TAKE = take
+  })
+
+  it(take ? 'takes the website stock in ONE call' : 'falls back to a read and a compare-and-set', async () => {
+    const { stockCalls } = await website([{ id: 96, quantity: 1, in_stock: true, published: true, updated_at: '2026-12-01T00:00:00Z' }])
+    const ops = getOpsStore()
+    const chair = await ops.createItem({ title: 'כורסה', status: 'listed', websiteProductId: 96, priceMinor: 50000, createdBy: actor.email }, { actorEmail: actor.email })
+    const r = await createShopSale({ contactId: null, note: null, lines: [line(chair.id)] }, `req-ds-calls-${take}`, actor)
+    expect(r.ok, r.ok ? '' : r.message).toBe(true)
+    expect(stockCalls).toEqual(take ? ['stock-take'] : ['stock-take', 'products-list', 'stock-set'])
+  })
+
   it('refuses at the counter a piece the website already sold, and writes nothing', async () => {
     const { writes } = await website([{ id: 90, quantity: 0, in_stock: false, published: true, updated_at: '2026-12-01T00:00:00Z' }])
     const ops = getOpsStore()
