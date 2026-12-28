@@ -128,6 +128,8 @@ export function env() {
       webhookSecret: read('GROW_WEBHOOK_SECRET'),
       /** Sent to Grow for a customer without a mobile on file; defaults to the shop's number. */
       phone: read('GROW_TERMINAL_PHONE'),
+      /** Card refunds through Grow from a shop return: off (default) | test (owner role only) | on. */
+      refunds: read('GROW_REFUNDS'),
     },
   }
 }

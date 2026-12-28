@@ -30,6 +30,13 @@ function ReturnCard({ c, requestId, dayLabel, onDone }: { c: ReturnCandidate; re
   const done = state.ok === true
   const owed = c.sale ? c.sale.refunds[Math.max(0, Math.min(units, c.sale.kept) - 1)] ?? 0 : 0
   const web = !c.sale && c.item.soldChannel === 'website'
+  // Grow refund for this many units: null in the list = possible; a string = why not; no list = not offered here.
+  const growFor = c.sale?.grow ? c.sale.grow[Math.max(0, Math.min(units, c.sale.kept) - 1)] : undefined
+  const growOk = growFor === null
+  const growWhyNot = typeof growFor === 'string' ? growFor : null
+  const [picked, setPicked] = useState<string | null>(null)
+  // Default: Grow when it can refund, else the way it was paid. A Grow pick that stops being possible (another count) falls back.
+  const refundChoice = picked && (picked !== 'grow' || growOk) ? picked : growOk ? 'grow' : c.sale?.method ?? 'cash'
 
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
@@ -54,7 +61,8 @@ function ReturnCard({ c, requestId, dayLabel, onDone }: { c: ReturnCandidate; re
         <form
           action={run}
           onSubmit={(e) => {
-            const money = c.sale && owed > 0 ? `\nלהחזיר ללקוח/ה ${formatAgorot(owed)}.` : ''
+            const viaGrow = refundChoice === 'grow'
+            const money = c.sale && owed > 0 ? (viaGrow ? `\nGrow יזכה ${formatAgorot(owed)} לכרטיס של הלקוח/ה.` : `\nלהחזיר ללקוח/ה ${formatAgorot(owed)}.`) : ''
             if (!window.confirm(`להחזיר את "${c.item.title}" למלאי?${money}`)) e.preventDefault()
             // The answer arrives with the refreshed list, which no longer has this item: keep the card so it can show it.
             else onDone(c.item.id)
@@ -98,14 +106,24 @@ function ReturnCard({ c, requestId, dayLabel, onDone }: { c: ReturnCandidate; re
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-sm text-muted">להחזיר ללקוח/ה <span className="num font-bold text-ink">{formatAgorot(owed)}</span></legend>
                 <div className="flex flex-wrap gap-2">
+                  {growOk ? (
+                    <label className={chip}>
+                      <input type="radio" name="refund" value="grow" checked={refundChoice === 'grow'} onChange={() => setPicked('grow')} className="sr-only" />זיכוי לכרטיס דרך Grow
+                    </label>
+                  ) : null}
                   {refundMethods(c.sale.method).map((m) => (
                     <label key={m} className={chip}>
-                      <input type="radio" name="refund" value={m} defaultChecked={m === c.sale!.method} className="sr-only" />{METHOD_LABEL_HE[m]}
+                      <input type="radio" name="refund" value={m} checked={refundChoice === m} onChange={() => setPicked(m)} className="sr-only" />{METHOD_LABEL_HE[m]}
                     </label>
                   ))}
-                  <label className={chip}><input type="radio" name="refund" value="none" className="sr-only" />בלי החזר כספי</label>
+                  <label className={chip}><input type="radio" name="refund" value="none" checked={refundChoice === 'none'} onChange={() => setPicked('none')} className="sr-only" />בלי החזר כספי</label>
                 </div>
-                <p className="text-xs text-muted">כאן רק רושמים את ההחזר. את הכסף עצמו מחזירים בקופה, במסוף האשראי או ב-Grow.</p>
+                <p className="text-xs text-muted">
+                  {growOk
+                    ? 'זיכוי דרך Grow מחזיר את הכסף לכרטיס מיד, ונרשם במכירה רק אחרי ש-Grow אישר. בכל דרך אחרת כאן רק רושמים: את הכסף עצמו מחזירים בקופה או במסוף.'
+                    : 'כאן רק רושמים את ההחזר. את הכסף עצמו מחזירים בקופה, במסוף האשראי או ב-Grow.'}
+                  {growWhyNot ? ` ${growWhyNot}` : ''}
+                </p>
               </fieldset>
             ) : (
               <>

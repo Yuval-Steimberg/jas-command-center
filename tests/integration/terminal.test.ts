@@ -6,7 +6,7 @@ import { getSalesStore } from '@/lib/sales/store'
 import { getTerminalStore } from '@/lib/sales/terminal-store'
 import { saleMoney } from '@/lib/sales/model'
 import { createShopSale } from '@/lib/sales/service'
-import { cancelTerminalCharge, receiveServerUpdate, startTerminalCharge, terminalView } from '@/lib/sales/terminal'
+import { cancelTerminalCharge, growRefundsFor, receiveServerUpdate, refundOnGrow, startTerminalCharge, terminalView } from '@/lib/sales/terminal'
 
 /**
  * The shop's Grow terminal against a fake Grow and the in-memory store:
@@ -17,7 +17,7 @@ import { cancelTerminalCharge, receiveServerUpdate, startTerminalCharge, termina
 const actor = { email: 'seller@jas.test', name: 'Seller' }
 const g = globalThis as unknown as { __ccOpsData?: ReturnType<typeof emptyData> }
 const SECRET = 'w'.repeat(32)
-const KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'GROW_API_URL', 'GROW_API_PATH', 'GROW_USER_ID', 'GROW_API_KEY', 'GROW_TERMINAL_PAGE_CODE', 'GROW_TERMINAL_DEVICES', 'GROW_WEBHOOK_SECRET']
+const KEYS = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'WEBSITE_URL', 'GROW_API_URL', 'GROW_API_PATH', 'GROW_USER_ID', 'GROW_API_KEY', 'GROW_TERMINAL_PAGE_CODE', 'GROW_TERMINAL_DEVICES', 'GROW_WEBHOOK_SECRET', 'GROW_REFUNDS']
 
 let closers: (() => Promise<void>)[] = []
 beforeEach(() => {
@@ -32,13 +32,14 @@ afterEach(async () => {
   closers = []
 })
 
-async function grow(opts: { refuse?: string; approveFails?: boolean } = {}) {
+async function grow(opts: { refuse?: string; approveFails?: boolean; refundRefuse?: string } = {}) {
   const s = await fakeServer((r: Req) => {
     const f = Object.fromEntries(new URLSearchParams(r.body))
     if (r.path.endsWith('/createPaymentProcess')) {
       if (opts.refuse) return { status: 200, body: { status: 0, err: { message: opts.refuse } } }
       return { status: 200, body: { status: 1, data: { url: `https://grow.test/pos/${f.cField1}`, processId: `p-${f.cField1}`, processToken: 'pt' } } }
     }
+    if (r.path.endsWith('/refundTransaction')) return { status: 200, body: opts.refundRefuse ? { status: 0, err: { message: opts.refundRefuse } } : { status: 1, data: { refundId: `R-${f.transactionId}` } } }
     if (r.path.endsWith('/approveTransaction')) return { status: 200, body: opts.approveFails ? { status: 0, err: { message: 'nope' } } : { status: 1, data: {} } }
     return { status: 404, body: {} }
   })
@@ -165,5 +166,57 @@ describe('a charge on the terminal', () => {
     await update(form({ cField1: c.id, transactionId: 'T-4', paymentSum: '200' }))
     expect(await getTerminalStore().get(c.id)).toMatchObject({ status: 'paid', approvedAt: null, approveError: 'nope' })
     expect((await money(s.id)).state).toBe('paid')
+  })
+})
+
+describe('card refund through Grow (refundTransaction)', () => {
+  async function paid(opts: { token?: boolean } = {}) {
+    const fake = await grow()
+    const { sale: s } = await sale()
+    await startTerminalCharge(s.id, 50000, null, `r-${s.id}`, actor)
+    const [charge] = await getTerminalStore().forSale(s.id)
+    await update(form({ status: '1', processId: `p-${charge!.id}`, transactionId: 'T-1', ...(opts.token === false ? {} : { transactionToken: 'tok-1' }), asmachta: '555', cardSuffix: '4242', paymentSum: '500', statusCode: '2', cField1: charge!.id }))
+    return { fake, s, charge: charge! }
+  }
+
+  it('is off by default, and in test mode only for the owner', async () => {
+    await grow()
+    expect(growRefundsFor('owner')).toBe(false)
+    process.env.GROW_REFUNDS = 'test'
+    expect(growRefundsFor('owner')).toBe(true)
+    expect(growRefundsFor('seller')).toBe(false)
+    process.env.GROW_REFUNDS = 'on'
+    expect(growRefundsFor('seller')).toBe(true)
+  })
+
+  it('refunds the whole charge, records it only after Grow confirmed, and never twice for one form', async () => {
+    const { fake, s } = await paid()
+    const r = await refundOnGrow(s.id, 50000, 'k-1', actor)
+    expect(r).toMatchObject({ ok: true, refundId: 'R-T-1' })
+    const sent = Object.fromEntries(new URLSearchParams(fake.seen.find((x) => x.path.endsWith('/refundTransaction'))!.body))
+    expect(sent).toMatchObject({ userId: 'u1', pageCode: 'pos-page', transactionId: 'T-1', transactionToken: 'tok-1', refundSum: '500.00' })
+    const m = await money(s.id)
+    expect(m.paidMinor).toBe(0)
+    expect(m.payments.at(-1)).toMatchObject({ amountMinor: -50000, method: 'card', note: expect.stringContaining('זיכוי Grow') })
+    // Nothing left on that charge to give back.
+    expect(await refundOnGrow(s.id, 1000, 'k-2', actor)).toMatchObject({ ok: false })
+    expect(fake.seen.filter((x) => x.path.endsWith('/refundTransaction'))).toHaveLength(1)
+  })
+
+  it('refuses a partial refund on the day of the sale, and records nothing when Grow refuses', async () => {
+    const { fake, s } = await paid()
+    expect(await refundOnGrow(s.id, 20000, 'k-1', actor)).toMatchObject({ ok: false, message: expect.stringContaining('מהיום שאחרי') })
+    expect(fake.seen.filter((x) => x.path.endsWith('/refundTransaction'))).toHaveLength(0)
+    await closers.pop()!()
+    const refusing = await grow({ refundRefuse: 'אין יתרה' })
+    void refusing
+    expect(await refundOnGrow(s.id, 50000, 'k-1', actor)).toMatchObject({ ok: false, message: expect.stringContaining('אין יתרה') })
+    expect((await money(s.id)).paidMinor).toBe(50000)
+  })
+
+  it('does not call Grow when the update carried no transactionToken', async () => {
+    const { fake, s } = await paid({ token: false })
+    expect(await refundOnGrow(s.id, 50000, 'k-1', actor)).toMatchObject({ ok: false, message: expect.stringContaining('ידנית') })
+    expect(fake.seen.filter((x) => x.path.endsWith('/refundTransaction'))).toHaveLength(0)
   })
 })

@@ -51,3 +51,14 @@ follow Grow's Light Server API as used in gift_card_system and are parsed
 tolerantly. Every update is stored raw on its charge (`raw`), so the first ₪1
 charge shows exactly what Grow sends. The API base is overridable
 (`GROW_API_URL`, `GROW_API_PATH`).
+
+## Refunds (refundTransaction)
+
+A shop return can give the money back to the card through Grow (`lib/payments/grow-refund.ts`, `refundOnGrow`).
+
+- Switch: `GROW_REFUNDS` = `off` (default), `test` (only the owner role sees the option, for the first real ₪1 refund), `on` (everyone who may take a return).
+- Call: `POST {base}/refundTransaction` with `userId`, `pageCode`, `transactionId`, `transactionToken`, `refundSum` (shekels). Both ids come from the charge's stored server update.
+- Grow first, record second: the refund lands on the sale (negative `card` payment, request id `growrefund:<chargeId>:…`) only after Grow answers status 1. A refusal records nothing; a timeout records nothing and tells the seller to check Grow before trying again.
+- Grow's rules (support, 2026-12-27): a full refund any time, a partial one only from the day after the sale; the processing fee is not returned; the Grow account needs enough balance.
+- Unverified until the first real refund: that the terminal's server update carries `transactionToken` (the production check prints the update's field names and how many paid charges have it) and the exact answer shape.
+- First test: sell a ₪1 item on the terminal, set `GROW_REFUNDS=test`, redeploy, return it from /shop/return with "זיכוי לכרטיס דרך Grow", and check the card and Grow.

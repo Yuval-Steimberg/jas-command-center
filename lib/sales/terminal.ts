@@ -11,7 +11,8 @@ import {
 } from '@/lib/payments/grow-terminal'
 import { getSalesStore } from './store'
 import { getTerminalStore } from './terminal-store'
-import { saleMoney, type Sale, type TerminalCharge } from './model'
+import { saleMoney, type Sale, type SalePayment, type TerminalCharge } from './model'
+import { parseRefundResponse, planGrowRefund, refundForm, refundMode, refundedByCharge, growRefundRef, type RefundableCharge } from '@/lib/payments/grow-refund'
 import type { Stopwatch } from '@/lib/stopwatch'
 
 /**
@@ -209,4 +210,58 @@ async function applyUpdate(c: GrowTerminalConfig, charge: TerminalCharge, u: Ser
     detail: { saleId: charge.saleId, paidMinor: u.paidMinor, sentMinor: charge.amountMinor, replay, wasStatus: charge.status, ...(warning ? { warning } : {}) },
   })
   return { ok: true, paid: true, replay }
+}
+
+// ── Card refunds through Grow (refundTransaction) ─────────────────────────
+// Only for a sale paid on the shop terminal. Grow is asked FIRST and the refund
+// is recorded on the sale only once Grow said it refunded, so the sale never
+// shows money as given back that was not. Off unless GROW_REFUNDS says so.
+
+/** May this role refund through Grow now? `test` = the owner only, for the first real ₪1 refund. */
+export function growRefundsFor(role: string): boolean {
+  const mode = refundMode(env().growTerminal.refunds)
+  return growTerminalSetup().on && (mode === 'on' || (mode === 'test' && role === 'owner'))
+}
+
+export const chargesForRefund = (charges: readonly TerminalCharge[]): RefundableCharge[] =>
+  charges.map((c) => ({ id: c.id, status: c.status, paidMinor: c.paidMinor, transactionId: c.transactionId, paidAt: c.updatedAt, raw: c.raw }))
+
+/** Per unit count (index 0 = one unit), null when Grow can refund that amount, else why not. */
+export async function growRefundOptions(saleId: string, refunds: readonly number[], payments: readonly SalePayment[]): Promise<(string | null)[]> {
+  const charges = chargesForRefund(await getTerminalStore().forSale(saleId))
+  const done = refundedByCharge(payments)
+  return refunds.map((r) => (r <= 0 ? null : ((p) => (p.ok ? null : p.message))(planGrowRefund(charges, done, r))))
+}
+
+export type GrowRefundResult = { ok: true; message: string; refundId: string | null } | { ok: false; message: string; unknown?: boolean }
+
+/**
+ * Give `refundMinor` back to the card through Grow, then record it on the
+ * sale as a negative card payment. `key` makes the record idempotent (one
+ * return form = one key). A Grow call that timed out is `unknown`: never
+ * retried, never recorded, the person checks Grow first.
+ */
+export async function refundOnGrow(saleId: string, refundMinor: number, key: string, actor: Actor): Promise<GrowRefundResult> {
+  const s = growTerminalSetup()
+  if (!s.on) return { ok: false, message: 'המסופון לא מחובר.' }
+  const detail = await getSalesStore().getSale(saleId)
+  if (!detail) return { ok: false, message: 'המכירה לא נמצאה.' }
+  const plan = planGrowRefund(chargesForRefund(await getTerminalStore().forSale(saleId)), refundedByCharge(detail.payments), refundMinor)
+  if (!plan.ok) return { ok: false, message: plan.message }
+  let answer: ReturnType<typeof parseRefundResponse>
+  try {
+    answer = parseRefundResponse(await post(s.config, 'refundTransaction', refundForm(s.config, plan)))
+  } catch (e) {
+    return { ok: false, unknown: true, message: `לא התקבלה תשובה מ-Grow (${why(e)}). בדקו ב-Grow אם הזיכוי בוצע לפני שמזכים שוב.` }
+  }
+  if (!answer.ok) return { ok: false, message: `Grow לא זיכה: ${answer.message}` }
+  const charge = await getTerminalStore().get(plan.chargeId)
+  const note = ['זיכוי Grow', charge?.asmachta ? `עסקה ${charge.asmachta}` : null, answer.refundId ? `זיכוי ${answer.refundId}` : null, charge?.cardSuffix ? `****${charge.cardSuffix}` : null].filter(Boolean).join(' · ')
+  try {
+    await getSalesStore().addPayment(saleId, { amountMinor: -refundMinor, method: 'card', note }, `${growRefundRef(plan.chargeId)}${key}`, actor.email)
+  } catch (e) {
+    // Grow refunded; only our record failed. Say so loudly: the refund must not be made twice.
+    return { ok: true, refundId: answer.refundId, message: `Grow זיכה ${formatAgorot(refundMinor)} לכרטיס, אבל הרישום במכירה נכשל (${why(e)}). רשמו את ההחזר בדף המכירה ואל תזכו שוב.` }
+  }
+  return { ok: true, refundId: answer.refundId, message: `Grow זיכה ${formatAgorot(refundMinor)} לכרטיס של הלקוח/ה${plan.full ? '' : ' (זיכוי חלקי)'}.` }
 }

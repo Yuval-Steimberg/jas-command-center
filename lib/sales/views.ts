@@ -8,6 +8,7 @@ import type { Item } from '@/lib/ops/types'
 import { buildHandovers, type Handover } from './handovers'
 import { keptQty, saleMoney, type PaymentMethod, type Sale, type SaleMoney } from './model'
 import { refundMethodOf, refundTable } from './returns'
+import { growRefundOptions } from './terminal'
 import { codeInLink, fromHebrewLayout, itemIdInLink, looksLikeCode } from '@/lib/inventory/scan-code'
 import { skuCandidates } from '@/lib/inventory/model'
 import { israelDate } from '@/lib/time'
@@ -114,7 +115,7 @@ export async function recentSales(opts: { crm: boolean; pii: boolean; limit?: nu
 export interface ReturnCandidate {
   item: Pick<Item, 'id' | 'sku' | 'title' | 'photoUrl' | 'status' | 'version' | 'soldChannel' | 'soldAt' | 'websiteOrderNumber'>
   /** The till sale it came from, with what the customer still has; null = sold outside the till (website, or before 0006). */
-  sale: { id: string; number: string; at: string; lineId: string; kept: number; returned: number; refunds: number[]; method: PaymentMethod } | null
+  sale: { id: string; number: string; at: string; lineId: string; kept: number; returned: number; refunds: number[]; method: PaymentMethod; grow: (string | null)[] | null } | null
 }
 
 export type ReturnSearch = { candidates: ReturnCandidate[]; inStock: Pick<Item, 'id' | 'sku' | 'title'>[] }
@@ -126,7 +127,7 @@ export type ReturnSearch = { candidates: ReturnCandidate[]; inStock: Pick<Item, 
  * (so the sale, the refund and the sales figures stay right), else through
  * the item (website or older sales; the refund happens in Grow or at the till).
  */
-export async function returnSearch(q: string, today = new Date()): Promise<ReturnSearch> {
+export async function returnSearch(q: string, today = new Date(), opts: { grow?: boolean } = {}): Promise<ReturnSearch> {
   const ops = getOpsStore()
   const st = getSalesStore()
   // A scanner on a Hebrew keyboard types Hebrew letters for the code's keys; a typed name stays as typed.
@@ -169,7 +170,10 @@ export async function returnSearch(q: string, today = new Date()): Promise<Retur
       const s = saleById.get(line.saleId)!
       const ls = allLines.filter((l) => l.saleId === s.id)
       const ps = payments.filter((p) => p.saleId === s.id)
-      candidates.push({ item: pick, sale: { id: s.id, number: s.number, at: s.createdAt, lineId: line.id, kept: keptQty(line), returned: line.returnedQty, refunds: refundTable(s, ls, ps, line.id), method: refundMethodOf(ps) } })
+      const refunds = refundTable(s, ls, ps, line.id)
+      // Card refund through Grow (when allowed): per unit count, null = Grow can refund it, else why not.
+      const grow = opts.grow && ps.some((p) => p.method === 'card' && p.amountMinor > 0) ? await growRefundOptions(s.id, refunds, ps) : null
+      candidates.push({ item: pick, sale: { id: s.id, number: s.number, at: s.createdAt, lineId: line.id, kept: keptQty(line), returned: line.returnedQty, refunds, method: refundMethodOf(ps), grow } })
     } else if (it.status === 'sold' || it.status === 'delivered') {
       candidates.push({ item: pick, sale: null })
     } else {

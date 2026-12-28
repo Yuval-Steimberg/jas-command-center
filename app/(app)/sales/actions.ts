@@ -2,7 +2,7 @@
 
 import { RedirectType, redirect } from 'next/navigation'
 import { z } from 'zod'
-import { userCan, type CurrentUser } from '@/lib/auth/session'
+import { getSession, userCan, type CurrentUser } from '@/lib/auth/session'
 import { audit } from '@/lib/audit/audit'
 import { getOpsStore } from '@/lib/ops'
 import { runAct, formStr as str, formShekels, type ActionState } from '@/lib/ops/act'
@@ -19,7 +19,7 @@ import { createShopSale, handOverLine, openSaleOf, recordOutsideSale, recordPaym
 import { OUTSIDE_PAYMENTS, type OutsidePayment } from '@/lib/sales/outside'
 import { failHe } from '@/lib/portal/he-messages'
 import { websiteRefusalHe } from '@/lib/sales/website-refusal'
-import { cancelTerminalCharge, startTerminalCharge } from '@/lib/sales/terminal'
+import { cancelTerminalCharge, growRefundsFor, refundOnGrow, startTerminalCharge } from '@/lib/sales/terminal'
 import { stopwatch } from '@/lib/stopwatch'
 import type { Sale } from '@/lib/sales/model'
 
@@ -239,9 +239,15 @@ export async function shopReturnAction(_p: ActionState, f: FormData): Promise<Ac
   const units = Number(f.get('units') || 1)
   const expect = Number(f.get('returned'))
   const requestId = String(f.get('requestId') ?? '')
-  const refund = f.get('refund') === 'none' ? null : z.enum(PAYMENT_METHODS).safeParse(f.get('refund'))
+  const viaGrow = f.get('refund') === 'grow'
+  const refund = f.get('refund') === 'none' || viaGrow ? null : z.enum(PAYMENT_METHODS).safeParse(f.get('refund'))
   if (!Number.isInteger(units) || units < 1 || requestId.length < 8 || (refund && !refund.success)) return { ok: false, message: 'בקשה לא תקינה. רעננו את הדף.' }
   const method = refund?.success ? refund.data : null
+  // A card refund through Grow moves real money: checked before anything changes (GROW_REFUNDS, and the owner only in test mode).
+  if (viaGrow) {
+    const me = await getSession().catch(() => null)
+    if (!me || !growRefundsFor(me.user.role)) return { ok: false, message: 'זיכוי דרך Grow לא פתוח לך. בחרו דרך אחרת להחזיר את הכסף.' }
+  }
 
   // The refund is what this return adds to what the sale has overpaid, read from the sale as stored now
   // (never from the browser), so it is never more than was paid and never sweeps up an earlier return.
@@ -261,6 +267,17 @@ export async function shopReturnAction(_p: ActionState, f: FormData): Promise<Ac
     money = 'אין כסף להחזיר: לא שולם על המכירה יותר ממה שנשאר בה.'
   } else if (!method) {
     money = `לא נרשם החזר כספי. אם מחזירים ${formatAgorot(owed)}, רושמים את זה בדף המכירה ${detail.sale.number}.`
+  } else if (viaGrow) {
+    // Grow first; the refund is recorded on the sale only once Grow said it refunded (refundOnGrow).
+    const g = await runAct('inventory', ['inventory:financial'], 'sale.grow_refund', `sale:${detail.sale.id}`, { amountMinor: -owed, via: 'shop_return' }, async (u) => {
+      const res = await refundOnGrow(detail.sale.id, owed, `${requestId}:${lineId.data}`, actorOf(u))
+      return { ok: res.ok, message: res.message }
+    }, RETURN_PATHS)
+    if (g.ok) money = g.message ?? ''
+    else {
+      money = ''
+      warnings.push(`הפריט חזר למלאי, אבל הכסף לא הוחזר: ${g.message} אם מזכים במסופון או ב-Grow ידנית, רושמים את ההחזר בדף המכירה ${detail.sale.number}.`)
+    }
   } else {
     const p = await runAct('inventory', ['inventory:financial'], 'sale.refund', `sale:${detail.sale.id}`, { amountMinor: -owed, method, via: 'shop_return' }, (u) =>
       recordPayment(detail.sale.id, { amountMinor: -owed, method, note: `החזרה: ${reason}`.slice(0, 300) }, `${requestId}:${lineId.data}`, actorOf(u)),
