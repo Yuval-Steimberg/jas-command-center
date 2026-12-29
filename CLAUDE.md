@@ -378,11 +378,14 @@ Portal change chat (`/portal/change`, `lib/portal/change-chat.ts` pure + `change
   workflow), and `.github/workflows/portal-request.yml` hands it to Claude Code, which opens a PR. Live only after a person merges.
 - Effects in client components use braces: Chrome's `scrollIntoView` returns a Promise, and returning it from an effect crashes React.
 
-Design agent in the portal (yuval, 2026-12-13): fixed card "סוכן העיצוב" on the portal home + `/portal/design-agent`, only for
-`DESIGN_AGENT_USERS` (`lib/portal/design-agent-access.ts`, Yael + Yuval, by email on the server). `/portal/design-agent/open?to=chat|system`
-re-checks, audits `design_agent.sign_in`, and redirects with a 1-minute single-use ticket (`lib/integrations/design-agent/sso.ts`, key derived
-from DESIGN_AGENT_ADMIN_TOKEN) to the agent's `/cc/sso` (whatssup-bot #41), which gives that person their own web chat (`web:<email>`) at `/cc/chat`: text + photos/documents, no voice (owner). Not a
-registry row: who sees it is a list of people, not a role. In-app guide section `#design-agent` for those people only.
+Design agent in the portal (yuval, 2026-12-13; opened to the team 2026-12-29): fixed card "סוכן העיצוב" on the portal home +
+`/portal/design-agent` for every signed-in staff member. `lib/portal/design-agent-access.ts`: `designAgentLevel` = owner for
+`DESIGN_AGENT_OWNERS` (Yael + Yuval, by email on the server), else staff. `/portal/design-agent/open?to=chat|system` re-checks (system =
+owners only), audits `design_agent.sign_in` with the level, and redirects with a 1-minute single-use v2 ticket carrying the level
+(`lib/integrations/design-agent/sso.ts`, key derived from DESIGN_AGENT_ADMIN_TOKEN) to the agent's `/cc/sso` (whatssup-bot #41/#43). An owner gets
+the agent's admin session; staff get a "member" session: their own web chat (`web:<email>`) at `/cc/chat` and nothing else (no console, no
+manager/missions/Instagram/approvals, no brand change, no shared facts or house-wide preferences). An agent that only knows v1 refuses v2 (fail
+closed). WhatsApp/Telegram stay limited to the owners' numbers. In-app guide section `#design-agent` for everyone; control-center lines for owners.
 
 Hidden on the portal home (owner, 2026-12-13): "סריקה" and "לשאול" are off via `PORTAL_FEATURES` (`lib/portal/features.ts`;
 pages and guides kept, the public guide's sections are in HTML comments), and "מה מחכה לי היום" + "דורש תשומת לב" are drawn only for the OWNER role

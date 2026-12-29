@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { usesDesignAgent } from '@/lib/portal/design-agent-access'
+import { designAgentLevel, usesDesignAgent } from '@/lib/portal/design-agent-access'
 import { usesSiteChat } from '@/lib/portal/site-chat-access'
 import {
   ArrowRight,
@@ -70,6 +70,7 @@ export default async function GuidePage() {
   // "מה מחכה לי היום" is on the home page for the owner only (2026-12-13), so only the owner reads about it.
   const today = seesOwnerPanels(s.user.role)
   const designAgent = usesDesignAgent(s.user.email)
+  const designAgentOwner = designAgentLevel(s.user.email) === 'owner'
   const siteChat = usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
 
   const toc = [
@@ -310,13 +311,13 @@ export default async function GuidePage() {
 
         {designAgent ? (
           <Section id="design-agent" icon={Palette} title="סוכן העיצוב">
-            <p>הכרטיס <B>סוכן העיצוב</B> במסך הראשי פותח את המעצב של JAS בדפדפן, בלי סיסמה נוספת. הוא מופיע רק ליעל וליובל.</p>
+            <p>הכרטיס <B>סוכן העיצוב</B> במסך הראשי פותח את המעצב של JAS בדפדפן, בלי סיסמה נוספת. הוא פתוח לכל הצוות.</p>
             <ol>
               <li><B>שיחה עם הסוכן</B>: כותבים מה צריך (למשל: פלייר לסדנה ביום שישי), ואפשר לצרף תמונה או מסמך בכפתור המהדק. בלי הקלטות: צ׳אט כמו בטלגרם.</li>
               <li>הסוכן שולח תצוגה מקדימה. מבקשים שינויים באותה שיחה, ולוחצים <B>אישור</B> כדי לקבל את הקבצים הסופיים.</li>
-              <li><B>מרכז הבקרה</B>: המשימות, האישורים וההגדרות של הסוכן (באנגלית).</li>
+              {designAgentOwner ? <li><B>מרכז הבקרה</B>: המשימות, האישורים וההגדרות של הסוכן (באנגלית). רק ליעל וליובל.</li> : null}
             </ol>
-            <Tip>השיחה בדפדפן נפרדת מהשיחה בטלגרם, ולכל אחד שיחה משלו.</Tip>
+            <Tip>{designAgentOwner ? 'השיחה בדפדפן נפרדת מהשיחה בטלגרם, ולכל אחד שיחה משלו. לצוות יש רק את השיחה: בלי מרכז הבקרה ובלי שינויים בשפה המותגית.' : 'לכל אחד שיחה משלו. שינוי בשפה המותגית של JAS עצמה (צבעים, גופנים, לוגו) עובר דרך יעל או יובל.'}</Tip>
           </Section>
         ) : null}
 

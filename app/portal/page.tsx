@@ -16,7 +16,7 @@ import { TrackedLink } from '@/components/portal/tracked-link'
 import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
 import { PORTAL_FEATURES } from '@/lib/portal/features'
 import { seesOwnerPanels } from '@/lib/portal/attention-access'
-import { usesDesignAgent } from '@/lib/portal/design-agent-access'
+import { designAgentLevel, usesDesignAgent } from '@/lib/portal/design-agent-access'
 import { usesSiteChat } from '@/lib/portal/site-chat-access'
 import { WeeklyCard, WeeklyCardSkeleton } from '@/components/portal/weekly-card'
 
@@ -42,8 +42,10 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
   const inventory = can(s.user.role, 'inventory:read', s.overrides)
   const scan = PORTAL_FEATURES.scan && mine && (inventory || can(s.user.role, 'gift_cards:read', s.overrides))
   const askable = PORTAL_FEATURES.ask && mine && can(s.user.role, 'assistant:use', s.overrides)
-  // סוכן העיצוב: a fixed card, not a registry row, because who sees it is a list of people (design-agent-access.ts)
-  const designAgent = !asRole && usesDesignAgent(s.user.email)
+  // סוכן העיצוב: a fixed card for the whole team (2026-12-29); its control center only for the owners,
+  // a list of people (design-agent-access.ts), so never in a role preview.
+  const designAgent = usesDesignAgent(s.user.email)
+  const designAgentOwner = !asRole && designAgentLevel(s.user.email) === 'owner'
   // שינוי באתר בשיחה: a fixed card for the owner (site-chat-access.ts), like the design agent's.
   const siteChat = !asRole && usesSiteChat(s.user.role) && can(s.user.role, 'website:write', s.overrides)
   // התחדשות עירונית: a fixed card, one tap on a phone too, below the everyday categories (owner, 2026-12-26).
@@ -200,12 +202,14 @@ export default async function PortalHome({ searchParams }: { searchParams?: { as
                       <ExternalLink aria-label="נפתח בלשונית חדשה" className="size-3.5" strokeWidth={1.75} />
                     </a>
                   </li>
+                  {designAgentOwner ? (
                   <li>
                     <a href="/portal/design-agent/open?to=system" target="_blank" rel="noopener" className="inline-flex h-11 items-center gap-1.5 rounded-full bg-sage-soft/70 px-3.5 text-sm font-medium text-forest hover:bg-sage-soft">
                       מרכז הבקרה
                       <ExternalLink aria-label="נפתח בלשונית חדשה" className="size-3.5" strokeWidth={1.75} />
                     </a>
                   </li>
+                  ) : null}
                 </ul>
               </li>
             ) : null}
