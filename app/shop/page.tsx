@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { Suspense } from 'react'
-import { ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck, Undo2, Hourglass, Camera, ImageOff } from 'lucide-react'
+import { ChevronLeft, PackagePlus, ScanLine, Search, ShoppingBag, Tag, ClipboardCheck, Undo2, Hourglass, Camera, ImageOff, Users } from 'lucide-react'
 import { getSession } from '@/lib/auth/session'
 import { can, ROLE_LABELS_HE, type Permission } from '@/lib/auth/rbac'
 import { loadOps } from '@/lib/ops/guard'
 import { soldUnits, type Breakdown, type BreakdownRow } from '@/lib/inventory/breakdown'
+import { freshCount } from '@/lib/wanted/service'
 import { PriceBands } from '@/components/inventory/price-bands'
 import { FaceIdOfferSlot } from '@/components/auth/face-id-offer-slot'
 import { BREAKDOWN_DAYS, isBreakdownDays, loadAllBreakdowns, type BreakdownDays } from '@/lib/inventory/breakdown-view'
@@ -61,6 +62,12 @@ export default async function ShopHome({ searchParams }: { searchParams?: { view
               <Undo2 aria-hidden className="h-4 w-4 text-forest" />החזרת פריט
             </Link>
           ) : null}
+          {may('crm:read_pii') ? (
+            <Link href="/shop/wanted" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
+              <Users aria-hidden className="h-4 w-4 text-forest" />מחפשים
+              <Suspense fallback={null}><WantedBadge /></Suspense>
+            </Link>
+          ) : null}
           <Link href="/shop/labels/due" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line px-4 text-sm font-medium text-ink hover:bg-sunken">
             <Tag aria-hidden className="h-4 w-4 text-forest" />תוויות להדפסה
           </Link>
@@ -106,6 +113,12 @@ export default async function ShopHome({ searchParams }: { searchParams?: { view
       </section>
     </div>
   )
+}
+
+/** Requests with an item waiting to be offered; nothing when none, or before migration 0025. */
+async function WantedBadge() {
+  const n = await freshCount().catch(() => 0)
+  return n ? <span className="num inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-forest px-1.5 text-xs font-bold text-cream" aria-label={`${n} בקשות עם פריט מתאים`}>{n}</span> : null
 }
 
 const DAYS_HE: Record<BreakdownDays, string> = { '30': '30 ימים', '90': '90 ימים', '365': '12 חודשים', all: 'מאז ומעולם' }
