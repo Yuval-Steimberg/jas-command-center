@@ -515,3 +515,14 @@ Gotcha (2026-12-26): Next 14 puts `fetch` in the Data Cache unless told otherwis
 where it bites: the hourly publish run kept reading the items as they were an hour earlier, remade catalog photos that already
 existed (paid) and could not save them (stale version). `supabaseAdmin()` passes `cache: 'no-store'` on every request; keep it,
 and do the same for any new server-side client.
+
+"מחפשים" customer requests (`/shop/wanted`, `lib/wanted/model.ts` pure + `store.ts` + `service.ts`, migration `0025_wanted_requests.sql`; yuval 2026-12-31):
+- A seller records what a customer wants (words, optional category / colour family / max price, 30/90/180 days). The customer's
+  agreement to a WhatsApp is REQUIRED (consent_at/by; no request without it) and needs an Israeli mobile. The person is a `cc_contacts`
+  row (upsertContact by phone, role customer); name/phone never go into the audit log. Pages need `crm:read_pii`, writes `crm:write`.
+- Matching (`matchReason`) is computed on read, never stored: available units only; the category when chosen, else a request word
+  (stemmed: שידה→שידת) in name/description/category/material; colour family must be one of the item's colours; price ≤ max (no price = shown).
+- Nothing is sent by the system: "שליחה בוואטסאפ" opens wa.me with `offerText` filled in (brand voice, a way to stop) from the seller's own
+  phone, and records an offer (`cc_wanted_offers`, sent | dismissed) + a timeline entry, so the item is not suggested again.
+- Alerts: the item page shows matching requests on top (right after "add item"), the shop home's "מחפשים" pill counts requests with an
+  item waiting. Before 0025 runs both are silent and /shop/wanted says what to run.
