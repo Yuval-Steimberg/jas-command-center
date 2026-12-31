@@ -81,8 +81,10 @@ describe('analytics: volunteers section', () => {
     const { store, v, shift } = await world()
     await store.join(shift.id, v.id, 'self', 'v')
     const data = { volunteers: await store.listVolunteers(), activities: await store.listActivities(), shifts: await store.listShifts(), signups: await store.listSignups() }
-    const range = { from: '2026-01-01', to: '2026-12-31' }
-    const previous = { from: '2025-01-01', to: '2025-12-31' }
+    // Around today: the shift is 48 h ahead, so a fixed calendar year stops covering it at the year's end.
+    const day = (offsetDays: number) => new Date(Date.now() + offsetDays * 24 * H).toISOString().slice(0, 10)
+    const range = { from: day(-30), to: day(30) }
+    const previous = { from: day(-91), to: day(-31) }
     const sec = volunteersSection({ state: 'ok', data, checkedAt: 'now' }, range, previous)
     for (const m of sec.metrics) expect(METRIC_BY_ID.get(m.id), m.id).toMatchObject({ basis: m.basis, product: 'volunteers' })
     expect(sec.metrics.find((m) => m.id === 'vol.signedUp')!.value).toBe(1)
