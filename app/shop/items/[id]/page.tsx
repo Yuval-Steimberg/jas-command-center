@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Suspense } from 'react'
+import { WantedForItem } from '@/components/shop/wanted-for-item'
 import { QueueButton } from '@/components/shop/label-queue'
 import { renewalLabel } from '@/lib/inventory/renewal'
 import { notFound } from 'next/navigation'
@@ -77,6 +79,9 @@ export default async function ShopItemPage({ params, searchParams }: { params: {
 
   return (
     <div className="flex flex-col gap-4">
+      {may('crm:read_pii') && allowed('sell_in_store', item.status) && item.status !== 'reserved' ? (
+        <Suspense fallback={null}><WantedForItem item={item} write={may('crm:write')} /></Suspense>
+      ) : null}
       <div className="flex flex-col gap-4 rounded-lg border border-line bg-surface p-3 sm:flex-row">
         {item.photoUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
