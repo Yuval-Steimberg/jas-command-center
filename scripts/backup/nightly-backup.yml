@@ -1,0 +1,125 @@
+# Nightly backup + restore test for the JAS Supabase databases and their photos.
+#
+# This file is a TEMPLATE: it belongs in the PRIVATE repository that keeps the
+# backups (copy it to .github/workflows/nightly-backup.yml there). It must not
+# run in jas-command-center, which is public: anyone can read its Actions logs
+# and download its artifacts. See docs/BACKUP.md.
+#
+# Every night, for each system whose secrets are set:
+#   1. dumps the database (roles, schema, data) the way Supabase documents it;
+#   2. RESTORES that dump into a brand-new local Supabase on the runner and
+#      checks every table row for row against the file (check_restore.py), so
+#      a backup that cannot be restored fails the run;
+#   3. encrypts the dump (AES-256, BACKUP_PASSPHRASE) and keeps it as a release
+#      of this repository for 35 days;
+#   4. copies new photos from the Storage buckets into photos/<system>/ (git),
+#      because Supabase's own backups never include Storage files.
+# A failed run makes GitHub email the repository owner.
+#
+# Secrets per system (a system with no DB_URL is skipped):
+#   <SYS>_DB_URL        session pooler connection string (Supabase → Connect)
+#   <SYS>_SUPABASE_URL  https://<ref>.supabase.co (for the photos)
+# and once: BACKUP_PASSPHRASE (long random; kept in the password manager too).
+# SYS = CC, WEBSITE, GIFTCARDS, FURNITURE.
+
+name: Nightly backup
+
+on:
+  schedule:
+    - cron: '30 22 * * *' # 00:30 in Israel in winter, 01:30 in summer
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # the photo commits push to the same branch
+      matrix:
+        include:
+          - { sys: CC, name: cc, buckets: 'inventory-photos' }
+          - { sys: WEBSITE, name: website, buckets: 'product-images media' }
+          - { sys: GIFTCARDS, name: giftcards, buckets: '' }
+          - { sys: FURNITURE, name: furniture, buckets: 'item-photos' }
+    env:
+      DB_URL: ${{ secrets[format('{0}_DB_URL', matrix.sys)] }}
+      SUPABASE_URL: ${{ secrets[format('{0}_SUPABASE_URL', matrix.sys)] }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Skip when not configured
+        id: on
+        run: |
+          if [ -z "$DB_URL" ]; then echo "${{ matrix.sys }}_DB_URL not set: ${{ matrix.name }} skipped"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          test -n "$BACKUP_PASSPHRASE" || { echo "BACKUP_PASSPHRASE is not set"; exit 1; }
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.on.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - if: steps.on.outputs.run == 'true'
+        name: Get the backup scripts
+        run: |
+          git clone --depth 1 https://github.com/Yuval-Steimberg/jas-command-center.git /tmp/cc
+          echo "/tmp/cc/scripts/backup" >> "$GITHUB_PATH"
+
+      - if: steps.on.outputs.run == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - if: steps.on.outputs.run == 'true'
+        name: Postgres 17 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-client-17 >/dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - if: steps.on.outputs.run == 'true'
+        name: 1. Dump the database
+        run: dump.sh /tmp/dump
+
+      - if: steps.on.outputs.run == 'true'
+        name: 2. Restore it into an empty Supabase and check every table
+        run: |
+          mkdir -p /tmp/target && cd /tmp/target && supabase init --force >/dev/null
+          supabase start -x realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >/dev/null
+          target=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+          restore.sh /tmp/dump "$target"
+          check_restore.py /tmp/dump/data.sql "$target"
+          supabase stop --no-backup >/dev/null
+
+      - if: steps.on.outputs.run == 'true'
+        name: 3. Encrypt and keep the dump (35 days)
+        run: |
+          day=$(TZ=Asia/Jerusalem date +%F)
+          tag="${{ matrix.name }}-$day"
+          tar -C /tmp -czf - dump | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 -o "/tmp/$tag.tar.gz.gpg"
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" "/tmp/$tag.tar.gz.gpg" --title "$tag" \
+            --notes "${{ matrix.name }} database, $(du -h /tmp/$tag.tar.gz.gpg | cut -f1) encrypted. Restored and checked row for row before it was kept."
+          cutoff=$(date -u -d '35 days ago' +%F)
+          gh release list --limit 500 --json tagName,createdAt \
+            --jq ".[] | select(.tagName | startswith(\"${{ matrix.name }}-\")) | select(.createdAt[:10] < \"$cutoff\") | .tagName" |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
+
+      - if: steps.on.outputs.run == 'true' && matrix.buckets != ''
+        name: 4. Copy new photos
+        run: |
+          test -n "$SUPABASE_URL" || { echo "${{ matrix.sys }}_SUPABASE_URL not set"; exit 1; }
+          photos.sh "photos/${{ matrix.name }}" ${{ matrix.buckets }}
+          git config user.name "jas-backup"; git config user.email "jas-backup@users.noreply.github.com"
+          git add photos
+          if ! git diff --cached --quiet; then
+            git commit -q -m "${{ matrix.name }} photos $(TZ=Asia/Jerusalem date +%F)"
+            for i in 1 2 3; do git pull -q --rebase && git push -q && break; sleep 5; done
+          fi

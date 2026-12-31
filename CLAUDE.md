@@ -516,6 +516,11 @@ where it bites: the hourly publish run kept reading the items as they were an ho
 existed (paid) and could not save them (stale version). `supabaseAdmin()` passes `cache: 'no-store'` on every request; keep it,
 and do the same for any new server-side client.
 
+Backups (`docs/BACKUP.md`, `scripts/backup/`, 2026-12-31): free Supabase projects have NO backups and no plan backs up Storage
+files. Nightly job = template `scripts/backup/nightly-backup.yml`, run in a PRIVATE repo (this one is public: never put dumps,
+artifacts or row content in its Actions): dump → restore into a fresh local Supabase → `check_restore.py` row-for-row → encrypted
+release (35 days) → new photos into git. A restore goes into a NEW project, never over production.
+
 "מחפשים" customer requests (`/shop/wanted`, `lib/wanted/model.ts` pure + `store.ts` + `service.ts`, migration `0025_wanted_requests.sql`; yuval 2026-12-31):
 - A seller records what a customer wants (words, optional category / colour family / max price, 30/90/180 days). The customer's
   agreement to a WhatsApp is REQUIRED (consent_at/by; no request without it) and needs an Israeli mobile. The person is a `cc_contacts`
