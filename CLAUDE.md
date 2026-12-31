@@ -515,3 +515,8 @@ Gotcha (2026-12-26): Next 14 puts `fetch` in the Data Cache unless told otherwis
 where it bites: the hourly publish run kept reading the items as they were an hour earlier, remade catalog photos that already
 existed (paid) and could not save them (stale version). `supabaseAdmin()` passes `cache: 'no-store'` on every request; keep it,
 and do the same for any new server-side client.
+
+Backups (`docs/BACKUP.md`, `scripts/backup/`, 2026-12-31): free Supabase projects have NO backups and no plan backs up Storage
+files. Nightly job = template `scripts/backup/nightly-backup.yml`, run in a PRIVATE repo (this one is public: never put dumps,
+artifacts or row content in its Actions): dump → restore into a fresh local Supabase → `check_restore.py` row-for-row → encrypted
+release (35 days) → new photos into git. A restore goes into a NEW project, never over production.
